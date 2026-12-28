@@ -31,7 +31,22 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+
+# Firebase & backend secrets (never commit)
+.secret.local
+functions/.secret.local
+functions/lib/
+functions/node_modules/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+ui-debug.log
+.firebase/
+emulator-data/
+google-services.json
+GoogleService-Info.plist
 
 # typescript
 *.tsbuildinfo

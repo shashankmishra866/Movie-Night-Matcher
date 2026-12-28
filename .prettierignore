@@ -1,0 +1,6 @@
+# Untouched Expo starter files (kept unmodified in Phase 1)
+src/app/explore.tsx
+src/components/animated-icon.tsx
+src/components/app-tabs.tsx
+src/components/app-tabs.web.tsx
+src/components/ui/collapsible.tsx

@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// Movie Night Matcher — Phase 0 baseline security rules.
+// Strict default-deny: no client reads or writes are permitted until
+// explicit per-collection rules and emulator unit tests are added.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
