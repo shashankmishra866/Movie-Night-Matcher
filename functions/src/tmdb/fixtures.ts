@@ -509,6 +509,10 @@ export function getFixtureSearchMovies(input: SearchMoviesInput): PaginatedMovie
   return paginateSummaries(filtered, input.page);
 }
 
+export function getAllFixtureMovieSummaries(): MovieSummary[] {
+  return FIXTURE_MOVIES.map(toSummary);
+}
+
 export function getFixtureMovieDetails(movieId: number): MovieDetails {
   const match = FIXTURE_MOVIES.find((movie) => movie.id === movieId);
   if (!match) {

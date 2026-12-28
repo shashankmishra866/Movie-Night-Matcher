@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ArrowLeft, Clapperboard, Film, RotateCcw, UserRound } from 'lucide-react-native';
+import { ArrowLeft, Clapperboard, Film, RotateCcw, UserRound, Users } from 'lucide-react-native';
 import { useMemo } from 'react';
 import {
   FlatList,
@@ -153,16 +153,31 @@ export default function DiscoverScreen() {
           </View>
         </Pressable>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isGuest ? 'Open guest account' : 'Open account'}
-          onPress={() => router.push('/account')}
-          style={({ pressed }) => [styles.accountBtn, pressed && styles.accountPressed]}
-          testID="discover-account-button"
-        >
-          <UserRound size={18} color={isGuest ? colors.brand.amber : colors.text.primary} />
-          {isGuest ? <View style={styles.guestDot} /> : null}
-        </Pressable>
+        <View style={styles.topActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open movie rooms"
+            onPress={() => router.push('/rooms')}
+            style={({ pressed }) => [styles.roomsBtn, pressed && styles.accountPressed]}
+            testID="discover-rooms-button"
+          >
+            <Users size={16} color={colors.brand.amber} />
+            <Text variant="caption" tone="primary" style={styles.roomsBtnText}>
+              Rooms
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isGuest ? 'Open guest account' : 'Open account'}
+            onPress={() => router.push('/account')}
+            style={({ pressed }) => [styles.accountBtn, pressed && styles.accountPressed]}
+            testID="discover-account-button"
+          >
+            <UserRound size={18} color={isGuest ? colors.brand.amber : colors.text.primary} />
+            {isGuest ? <View style={styles.guestDot} /> : null}
+          </Pressable>
+        </View>
       </View>
 
       {isOffline ? (
@@ -442,6 +457,25 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     fontWeight: '700',
     fontSize: 10,
+  },
+  topActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  roomsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 42,
+    paddingHorizontal: spacing.sm + 2,
+    borderRadius: radii.pill,
+    backgroundColor: colors.background.surface,
+    borderWidth: 1,
+    borderColor: colors.brand.amberBorder,
+  },
+  roomsBtnText: {
+    fontWeight: '700',
   },
   accountBtn: {
     width: 42,

@@ -1,10 +1,59 @@
 rules_version = '2';
 
-// Movie Night Matcher — Phase 0 baseline security rules.
-// Strict default-deny: no client reads or writes are permitted until
-// explicit per-collection rules and emulator unit tests are added.
+// Movie Night Matcher — Phase 3 Firestore Security Rules
+//
+// Security invariants:
+// 1. ALL writes are denied to clients (100% server-authoritative via Cloud Functions).
+// 2. `roomCodes/{code}` is strictly backend-only (prevents room-code enumeration).
+// 3. Rooms and subcollections are readable ONLY by users in `participantUids`.
+//    - On close/expiration, `participantUids` is preserved so existing members retain
+//      read-only access to final matches and ranked fallback picks.
+//    - When a member leaves, their UID is removed from `participantUids` immediately.
+// 4. Secret ballots: a member may read ONLY their own `votes` documents (`resource.data.uid == request.auth.uid`).
+// 5. Everything else defaults to deny.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isRoomMember(roomId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/rooms/$(roomId))
+        && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.participantUids;
+    }
+
+    match /roomCodes/{code} {
+      allow read, write: if false;
+    }
+
+    match /rooms/{roomId} {
+      allow read: if isSignedIn()
+        && request.auth.uid in resource.data.participantUids;
+      allow write: if false;
+
+      match /participants/{participantUid} {
+        allow read: if isRoomMember(roomId);
+        allow write: if false;
+      }
+
+      match /movies/{movieId} {
+        allow read: if isRoomMember(roomId);
+        allow write: if false;
+      }
+
+      match /votes/{voteId} {
+        allow read: if isRoomMember(roomId)
+          && resource.data.uid == request.auth.uid;
+        allow write: if false;
+      }
+
+      match /matches/{movieId} {
+        allow read: if isRoomMember(roomId);
+        allow write: if false;
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
