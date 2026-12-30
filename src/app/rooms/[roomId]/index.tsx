@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Flame, LogOut, Play, ShieldAlert, Trophy, XCircle } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ErrorBanner } from '@/components/feedback/ErrorBanner';
@@ -48,6 +48,16 @@ export default function RoomLobbyScreen() {
     null,
   );
   const [actionError, setActionError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const expiresAtMs = roomSub.data?.expiresAtMs;
+
+  useEffect(() => {
+    if (!expiresAtMs) return;
+    const remaining = expiresAtMs - Date.now();
+    if (remaining <= 0) return;
+    const timer = setTimeout(() => setNowMs(Date.now()), Math.min(remaining + 50, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [expiresAtMs]);
 
   if (!roomId || roomSub.status === 'loading') {
     return <LoadingScreen message="Loading room lobby..." />;
@@ -82,7 +92,7 @@ export default function RoomLobbyScreen() {
 
   const isHost = user?.uid === room.hostUid;
   const isReadOnly =
-    room.status === 'closed' || room.status === 'expired' || room.expiresAtMs <= Date.now();
+    room.status === 'closed' || room.status === 'expired' || room.expiresAtMs <= nowMs;
   const requiredVotes = computeDisplayRequiredVotes(room.activeParticipantCount, room.matchRule);
 
   const runAction = async (

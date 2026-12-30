@@ -53,6 +53,7 @@ function mapRoom(id: string, data: Record<string, unknown>): Room {
         : [],
       minRating: typeof deckFilters.minRating === 'number' ? deckFilters.minRating : null,
       year: typeof deckFilters.year === 'number' ? deckFilters.year : null,
+      excludeWatched: Boolean(deckFilters.excludeWatched),
     },
     deckMeta: {
       movieCount: typeof deckMeta.movieCount === 'number' ? deckMeta.movieCount : 0,

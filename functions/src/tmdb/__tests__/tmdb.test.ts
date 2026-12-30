@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { TtlCache } from '../cache.js';
+import {
+  buildDiscoverCacheKey,
+  buildMovieDetailsCacheKey,
+  buildMovieListCacheKey,
+  buildSearchCacheKey,
+  buildTrendingCacheKey,
+  TtlCache,
+} from '../cache.js';
 import { buildTmdbUrl, fetchTmdbJson, mapTmdbStatusToHttpsError } from '../client.js';
-import { resolveTmdbRuntimeMode } from '../config.js';
+import { resolveTmdbRuntimeMode, TMDB_DEFAULT_REGION, TMDB_MAX_RECOMMENDATIONS } from '../config.js';
 import {
   getFixtureDiscoverMovies,
   getFixtureMovieDetails,
@@ -11,13 +18,19 @@ import {
   getFixtureSearchMovies,
   getFixtureTrendingMovies,
 } from '../fixtures.js';
-import { normalizeMovieDetails, normalizeMovieSummary } from '../normalizer.js';
+import {
+  normalizeMovieDetails,
+  normalizeMovieSummary,
+  normalizeWatchProviders,
+} from '../normalizer.js';
 import { UserRateLimiter } from '../rateLimit.js';
 import {
   discoverMoviesInputSchema,
+  getMovieDetailsInputSchema,
   getMovieListInputSchema,
   getTrendingMoviesInputSchema,
   searchMoviesInputSchema,
+  tmdbMovieDetailsPayloadSchema,
 } from '../schemas.js';
 
 describe('tmdb schemas', () => {
@@ -49,6 +62,40 @@ describe('tmdb schemas', () => {
     });
     assert.equal(tooMany.success, false);
   });
+
+  it('defaults movie details region to IN and rejects invalid regions', () => {
+    const defaulted = getMovieDetailsInputSchema.parse({ movieId: 550 });
+    assert.equal(defaulted.region, TMDB_DEFAULT_REGION);
+    assert.equal(defaulted.region, 'IN');
+
+    assert.equal(getMovieDetailsInputSchema.safeParse({ movieId: 550, region: 'US' }).success, true);
+    assert.equal(getMovieDetailsInputSchema.safeParse({ movieId: 550, region: 'in' }).success, false);
+    assert.equal(getMovieDetailsInputSchema.safeParse({ movieId: 550, region: 'IND' }).success, false);
+    assert.equal(getMovieDetailsInputSchema.safeParse({ movieId: 550, region: '1A' }).success, false);
+    assert.equal(getMovieDetailsInputSchema.safeParse({ movieId: 550, region: '' }).success, false);
+  });
+
+  it('parses watch/providers and recommendations payload safely', () => {
+    const parsed = tmdbMovieDetailsPayloadSchema.safeParse({
+      id: 42,
+      title: 'Test',
+      'watch/providers': {
+        results: {
+          IN: {
+            link: 'https://www.themoviedb.org/movie/42/watch?locale=IN',
+            flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.png', display_priority: 1 }],
+          },
+        },
+      },
+      recommendations: {
+        results: [{ id: 99, title: 'Rec 1' }],
+      },
+    });
+    assert.equal(parsed.success, true);
+    assert.equal(parsed.data?.['watch/providers']?.results.IN?.rent.length, 0);
+    assert.equal(parsed.data?.['watch/providers']?.results.IN?.buy.length, 0);
+    assert.equal(parsed.data?.recommendations?.results.length, 1);
+  });
 });
 
 describe('tmdb cache', () => {
@@ -62,6 +109,29 @@ describe('tmdb cache', () => {
     assert.equal(cache.get('b', 700), undefined);
     assert.equal(cache.get('a', 700), 'one');
     assert.equal(cache.get('a', 1500), undefined);
+  });
+
+  it('unifies trending cache key and includes region in relevant keys', () => {
+    assert.equal(buildMovieListCacheKey('trending', 1), buildTrendingCacheKey('week', 1));
+    assert.equal(buildMovieListCacheKey('trending', 2, 'US'), buildTrendingCacheKey('week', 2));
+    assert.equal(buildMovieListCacheKey('popular', 1), 'list:popular:1:IN');
+    assert.equal(buildMovieListCacheKey('popular', 1, 'US'), 'list:popular:1:US');
+    assert.notEqual(buildMovieListCacheKey('popular', 1, 'IN'), buildMovieListCacheKey('popular', 1, 'US'));
+
+    assert.equal(buildMovieDetailsCacheKey(42), 'details:42:IN');
+    assert.equal(buildMovieDetailsCacheKey(42, 'US'), 'details:42:US');
+    assert.notEqual(buildMovieDetailsCacheKey(42, 'IN'), buildMovieDetailsCacheKey(42, 'US'));
+
+    assert.equal(
+      buildDiscoverCacheKey({ page: 1, sortBy: 'popularity.desc' }).endsWith(':IN'),
+      true,
+    );
+    assert.equal(
+      buildDiscoverCacheKey({ page: 1, sortBy: 'popularity.desc', region: 'US' }).endsWith(':US'),
+      true,
+    );
+    assert.equal(buildSearchCacheKey({ query: 'Dune', page: 1 }).endsWith(':IN'), true);
+    assert.equal(buildSearchCacheKey({ query: 'Dune', page: 1, region: 'US' }).endsWith(':US'), true);
   });
 });
 
@@ -121,6 +191,104 @@ describe('tmdb normalizer', () => {
     assert.equal(details.trailerYoutubeKey, 'official2');
     assert.equal(details.posterUrl, null);
     assert.equal(details.tagline, 'Tagline');
+    assert.deepEqual(details.watchProviders, {
+      region: 'IN',
+      link: null,
+      flatrate: [],
+      rent: [],
+      buy: [],
+    });
+    assert.deepEqual(details.recommendations, []);
+  });
+
+  it('normalizes watch providers by region, deduplicates, sorts, caps per bucket, and sanitizes link', () => {
+    const manyProviders = Array.from({ length: 10 }, (_, idx) => ({
+      provider_id: 100 + idx,
+      provider_name: `Provider ${idx}`,
+      logo_path: `/logo-${idx}.png`,
+      display_priority: 10 - idx,
+    }));
+
+    const providers = normalizeWatchProviders(
+      {
+        results: {
+          IN: {
+            link: 'https://www.themoviedb.org/movie/7/watch?locale=IN',
+            flatrate: [
+              ...manyProviders,
+              { provider_id: 109, provider_name: 'Duplicate', logo_path: '/dup.png', display_priority: 0 },
+            ],
+            rent: [{ provider_id: 2, provider_name: 'Apple TV', logo_path: '/atv.png', display_priority: 3 }],
+            buy: [{ provider_id: 3, provider_name: 'Google Play', logo_path: null, display_priority: 4 }],
+          },
+          US: {
+            link: 'javascript:alert(1)',
+            flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/nf.png' }],
+            rent: [],
+            buy: [],
+          },
+        },
+      },
+      'IN',
+    );
+
+    assert.equal(providers.region, 'IN');
+    assert.equal(providers.link, 'https://www.themoviedb.org/movie/7/watch?locale=IN');
+    assert.equal(providers.flatrate.length, 8);
+    assert.equal(providers.flatrate[0]?.providerId, 109);
+    assert.equal(providers.flatrate[0]?.logoUrl, 'https://image.tmdb.org/t/p/w92/dup.png');
+    assert.equal(providers.rent[0]?.providerName, 'Apple TV');
+    assert.equal(providers.buy[0]?.logoUrl, null);
+
+    // Unsafe link scheme sanitized to null.
+    const usProviders = normalizeWatchProviders(
+      {
+        results: {
+          US: {
+            link: 'javascript:alert(1)',
+            flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/nf.png' }],
+            rent: [],
+            buy: [],
+          },
+        },
+      },
+      'US',
+    );
+    assert.equal(usProviders.link, null);
+
+    // Missing region returns empty buckets.
+    const missing = normalizeWatchProviders({ results: {} }, 'JP');
+    assert.deepEqual(missing, { region: 'JP', link: null, flatrate: [], rent: [], buy: [] });
+  });
+
+  it('caps movie recommendations at 12 and excludes self and duplicates', () => {
+    const rawRecommendations = Array.from({ length: 16 }, (_, idx) => ({
+      id: idx === 0 ? 7 : 1000 + idx,
+      title: `Rec ${idx}`,
+      overview: 'Overview',
+      vote_average: 7,
+      vote_count: 100,
+      genre_ids: [18],
+      original_language: 'en',
+    }));
+    // Insert duplicate of id 1001.
+    rawRecommendations.splice(2, 0, rawRecommendations[1]!);
+
+    const details = normalizeMovieDetails({
+      id: 7,
+      title: 'Main Movie',
+      overview: 'Plot',
+      vote_average: 8,
+      vote_count: 100,
+      genres: [{ id: 18, name: 'Drama' }],
+      original_language: 'en',
+      recommendations: { results: rawRecommendations },
+    });
+
+    assert.equal(details.recommendations.length, TMDB_MAX_RECOMMENDATIONS);
+    assert.equal(details.recommendations.length, 12);
+    assert.equal(details.recommendations.some((movie) => movie.id === 7), false);
+    assert.equal(new Set(details.recommendations.map((movie) => movie.id)).size, 12);
   });
 });
 
@@ -211,6 +379,48 @@ describe('tmdb rate limiter & fixtures', () => {
 
     const detail = getFixtureMovieDetails(900001);
     assert.equal(detail.director, 'Nadia Chen');
+    assert.equal(detail.watchProviders.region, 'IN');
+    assert.ok(detail.watchProviders.flatrate.length > 0);
+    assert.ok(detail.watchProviders.rent.length > 0);
+    assert.ok(detail.watchProviders.buy.length > 0);
+    assert.equal(
+      detail.watchProviders.link,
+      'https://www.themoviedb.org/movie/900001/watch?locale=IN',
+    );
+    assert.ok(detail.recommendations.length > 0);
+    assert.ok(detail.recommendations.length <= TMDB_MAX_RECOMMENDATIONS);
+    assert.equal(detail.recommendations.some((movie) => movie.id === 900001), false);
+
+    // US providers differ from IN providers.
+    const detailUs = getFixtureMovieDetails(900001, 'US');
+    assert.equal(detailUs.watchProviders.region, 'US');
+    assert.equal(detailUs.watchProviders.flatrate[0]?.providerName, 'Netflix');
+    assert.equal(
+      detailUs.watchProviders.link,
+      'https://www.themoviedb.org/movie/900001/watch?locale=US',
+    );
+
+    // Missing region returns empty provider buckets cleanly.
+    const detailJp = getFixtureMovieDetails(900001, 'JP');
+    assert.deepEqual(detailJp.watchProviders, {
+      region: 'JP',
+      link: null,
+      flatrate: [],
+      rent: [],
+      buy: [],
+    });
+
+    // Movie 900012 intentionally has US providers only (missing IN).
+    const detailInMissing = getFixtureMovieDetails(900012, 'IN');
+    assert.deepEqual(detailInMissing.watchProviders, {
+      region: 'IN',
+      link: null,
+      flatrate: [],
+      rent: [],
+      buy: [],
+    });
+    const detailUsPresent = getFixtureMovieDetails(900012, 'US');
+    assert.ok(detailUsPresent.watchProviders.flatrate.length > 0);
 
     const topRated = getFixtureMovieList('top_rated', 1);
     assert.equal(topRated.source, 'fixture');

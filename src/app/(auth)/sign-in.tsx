@@ -17,6 +17,7 @@ import {
   signInWithEmail,
   useAuthStore,
 } from '@/features/auth';
+import { useRoomsStore } from '@/features/rooms';
 import { colors, layout, spacing } from '@/theme';
 
 type FieldErrors = Partial<Record<'email' | 'password', string>>;
@@ -24,6 +25,7 @@ type FieldErrors = Partial<Record<'email' | 'password', string>>;
 export default function SignInScreen() {
   const storeError = useAuthStore((state) => state.error);
   const setStoreError = useAuthStore((state) => state.setError);
+  const pendingInviteCode = useRoomsStore((state) => state.pendingInviteCode);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -81,6 +83,12 @@ export default function SignInScreen() {
       <AuthHeader title="Welcome back" subtitle="Sign in to pick tonight's movie with friends." />
 
       <Card variant="default" style={styles.card}>
+        {pendingInviteCode ? (
+          <ErrorBanner
+            tone="warning"
+            message={`Sign in or continue as a guest to join room ${pendingInviteCode}.`}
+          />
+        ) : null}
         {visibleError ? <ErrorBanner message={visibleError} /> : null}
 
         <Input

@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Movie Night Matcher — Phase 3 Firestore Security Rules
+// Movie Night Matcher — Phase 3 & Phase 4 Firestore Security Rules
 //
 // Security invariants:
 // 1. ALL writes are denied to clients (100% server-authoritative via Cloud Functions).
@@ -10,11 +10,16 @@ rules_version = '2';
 //      read-only access to final matches and ranked fallback picks.
 //    - When a member leaves, their UID is removed from `participantUids` immediately.
 // 4. Secret ballots: a member may read ONLY their own `votes` documents (`resource.data.uid == request.auth.uid`).
-// 5. Everything else defaults to deny.
+// 5. User profile, watchlist, and watched history are readable ONLY by their owner (`request.auth.uid == uid`).
+// 6. Everything else defaults to deny.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isSignedIn() {
       return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
     }
 
     function isRoomMember(roomId) {
@@ -50,6 +55,21 @@ service cloud.firestore {
 
       match /matches/{movieId} {
         allow read: if isRoomMember(roomId);
+        allow write: if false;
+      }
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+
+      match /watchlist/{movieId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
+      match /watched/{movieId} {
+        allow read: if isOwner(uid);
         allow write: if false;
       }
     }

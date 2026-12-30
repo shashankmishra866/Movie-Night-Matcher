@@ -4,6 +4,8 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { MatchCard } from '@/features/matching/components/MatchCard';
 
 jest.mock('lucide-react-native', () => ({
+  Bookmark: () => null,
+  BookmarkCheck: () => null,
   Clapperboard: () => null,
   Star: () => null,
   ThumbsDown: () => null,
@@ -65,5 +67,32 @@ describe('MatchCard', () => {
     expect(getByText('#1')).toBeTruthy();
     expect(getByText('SCORE 68')).toBeTruthy();
     expect(getByText('2/3 needed')).toBeTruthy();
+  });
+
+  it('invokes onToggleWatchlist without triggering card navigation', async () => {
+    const onPress = jest.fn();
+    const onToggleWatchlist = jest.fn();
+    const { getByTestId } = await render(
+      <MatchCard
+        movieId={900001}
+        title="Orbital Horizon"
+        posterUrl={null}
+        releaseYear={2025}
+        voteAverage={8.6}
+        likeCount={2}
+        passCount={0}
+        requiredVotes={2}
+        activeCount={2}
+        badgeLabel="UNANIMOUS MATCH"
+        isConfirmedMatch
+        inWatchlist={false}
+        onToggleWatchlist={onToggleWatchlist}
+        onPress={onPress}
+      />,
+    );
+
+    await fireEvent.press(getByTestId('match-watchlist-900001'), { stopPropagation: jest.fn() });
+    expect(onToggleWatchlist).toHaveBeenCalledWith(900001);
+    expect(onPress).not.toHaveBeenCalled();
   });
 });

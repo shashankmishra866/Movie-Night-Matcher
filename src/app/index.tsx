@@ -1,6 +1,15 @@
-import { router } from 'expo-router';
-import { ArrowLeft, Clapperboard, Film, RotateCcw, UserRound, Users } from 'lucide-react-native';
-import { useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { router, type Href } from 'expo-router';
+import {
+  ArrowLeft,
+  Bookmark,
+  Clapperboard,
+  Film,
+  RotateCcw,
+  UserRound,
+  Users,
+} from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -28,6 +37,7 @@ import {
   MovieGridFooter,
   MovieGridSkeleton,
   MovieRow,
+  PersonalizedRow,
   SearchBar,
   useDiscoveryStore,
   useGenresQuery,
@@ -57,6 +67,8 @@ export default function DiscoverScreen() {
 
   const user = useAuthStore((state) => state.user);
   const network = useNetworkStatus();
+  const queryClient = useQueryClient();
+  const [refreshingBrowse, setRefreshingBrowse] = useState(false);
 
   const searchInput = useDiscoveryStore((state) => state.searchInput);
   const filters = useDiscoveryStore((state) => state.filters);
@@ -113,12 +125,32 @@ export default function DiscoverScreen() {
         ? `Results for "${debouncedQuery.trim()}"`
         : 'Filtered Movies';
 
-  const handleOpenMovie = (movie: MovieSummary) => {
+  const handleOpenMovie = useCallback((movie: MovieSummary) => {
     router.push({ pathname: '/movie/[id]', params: { id: String(movie.id) } });
-  };
+  }, []);
 
-  const handleSeeAll = (category: MovieListCategory) => {
-    setSelectedCategory(category);
+  const handleOpenProfile = useCallback(() => {
+    router.push('/profile' as Href);
+  }, []);
+
+  const handleSeeAll = useCallback(
+    (category: MovieListCategory) => {
+      setSelectedCategory(category);
+    },
+    [setSelectedCategory],
+  );
+
+  const handleBrowseRefresh = async () => {
+    setRefreshingBrowse(true);
+    try {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['tmdb', 'genres'] }),
+        queryClient.invalidateQueries({ queryKey: ['tmdb', 'list'] }),
+        queryClient.invalidateQueries({ queryKey: ['tmdb', 'personalized'] }),
+      ]);
+    } finally {
+      setRefreshingBrowse(false);
+    }
   };
 
   const handleEndReached = () => {
@@ -165,6 +197,16 @@ export default function DiscoverScreen() {
             <Text variant="caption" tone="primary" style={styles.roomsBtnText}>
               Rooms
             </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open profile, watchlist, and preferences"
+            onPress={handleOpenProfile}
+            style={({ pressed }) => [styles.accountBtn, pressed && styles.accountPressed]}
+            testID="discover-profile-button"
+          >
+            <Bookmark size={18} color={colors.text.primary} />
           </Pressable>
 
           <Pressable
@@ -340,10 +382,9 @@ export default function DiscoverScreen() {
           keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
-              refreshing={heroQuery.isRefetching}
+              refreshing={refreshingBrowse || heroQuery.isRefetching}
               onRefresh={() => {
-                void genresQuery.refetch();
-                void heroQuery.refetch();
+                void handleBrowseRefresh();
               }}
               tintColor={colors.brand.coral}
               colors={[colors.brand.coral]}
@@ -364,6 +405,13 @@ export default function DiscoverScreen() {
           ) : null}
 
           <View style={styles.rowsContainer}>
+            <PersonalizedRow
+              cardWidth={railCardWidth}
+              isWideScreen={isWideScreen}
+              onPressMovie={handleOpenMovie}
+              onOpenProfile={handleOpenProfile}
+            />
+
             {MOVIE_LIST_SECTIONS.map((section) => (
               <MovieRow
                 key={section.category}

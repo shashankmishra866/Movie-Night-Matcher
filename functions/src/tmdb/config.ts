@@ -7,10 +7,14 @@ export const TMDB_IMAGE_BASE_URL = 'https://image.tmdb.org/t/p';
 export const TMDB_POSTER_SIZE = 'w500';
 export const TMDB_BACKDROP_SIZE = 'w1280';
 export const TMDB_PROFILE_SIZE = 'w185';
+export const TMDB_LOGO_SIZE = 'w92';
 
 export const TMDB_DEFAULT_LANGUAGE = 'en-US';
+export const TMDB_DEFAULT_REGION = 'IN';
 export const TMDB_MAX_PAGE = 500;
 export const TMDB_MAX_CAST_MEMBERS = 10;
+export const TMDB_MAX_PROVIDERS_PER_BUCKET = 8;
+export const TMDB_MAX_RECOMMENDATIONS = 12;
 export const TMDB_REQUEST_TIMEOUT_MS = 8_000;
 
 export const TMDB_CACHE_TTL_MS = {

@@ -1,13 +1,18 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 
+import { TMDB_DEFAULT_REGION, TMDB_MAX_RECOMMENDATIONS } from './config.js';
 import type { DiscoverMoviesInput, SearchMoviesInput } from './schemas.js';
 import type {
   Genre,
   MovieDetails,
   MovieListCategory,
   MovieSummary,
+  MovieWatchProviders,
   PaginatedMovies,
+  WatchProvider,
 } from './types.js';
+
+type BaseFixtureMovie = Omit<MovieDetails, 'watchProviders' | 'recommendations'>;
 
 /**
  * Deterministic offline fixture catalog for local emulator development and tests
@@ -31,7 +36,7 @@ export const FIXTURE_GENRES: Genre[] = [
   { id: 53, name: 'Thriller' },
 ];
 
-const FIXTURE_MOVIES: MovieDetails[] = [
+const FIXTURE_MOVIES: BaseFixtureMovie[] = [
   {
     id: 900001,
     title: 'Orbital Horizon',
@@ -394,7 +399,229 @@ const FIXTURE_MOVIES: MovieDetails[] = [
 
 const FIXTURE_PAGE_SIZE = 6;
 
-function toSummary(movie: MovieDetails): MovieSummary {
+const PROVIDER_NETFLIX: WatchProvider = { providerId: 8, providerName: 'Netflix', logoUrl: null };
+const PROVIDER_PRIME: WatchProvider = {
+  providerId: 119,
+  providerName: 'Amazon Prime Video',
+  logoUrl: null,
+};
+const PROVIDER_HOTSTAR: WatchProvider = {
+  providerId: 122,
+  providerName: 'Disney+ Hotstar',
+  logoUrl: null,
+};
+const PROVIDER_JIOCINEMA: WatchProvider = {
+  providerId: 220,
+  providerName: 'JioCinema',
+  logoUrl: null,
+};
+const PROVIDER_APPLE_TV: WatchProvider = {
+  providerId: 2,
+  providerName: 'Apple TV',
+  logoUrl: null,
+};
+const PROVIDER_YOUTUBE: WatchProvider = {
+  providerId: 192,
+  providerName: 'YouTube',
+  logoUrl: null,
+};
+const PROVIDER_GOOGLE_PLAY: WatchProvider = {
+  providerId: 3,
+  providerName: 'Google Play Movies',
+  logoUrl: null,
+};
+const PROVIDER_HULU: WatchProvider = { providerId: 15, providerName: 'Hulu', logoUrl: null };
+const PROVIDER_MAX: WatchProvider = { providerId: 1899, providerName: 'Max', logoUrl: null };
+
+interface FixtureRegionProviders {
+  flatrate: WatchProvider[];
+  rent: WatchProvider[];
+  buy: WatchProvider[];
+}
+
+const FIXTURE_PROVIDERS_BY_MOVIE: Record<number, Partial<Record<string, FixtureRegionProviders>>> = {
+  900001: {
+    IN: {
+      flatrate: [PROVIDER_PRIME, PROVIDER_HOTSTAR],
+      rent: [PROVIDER_APPLE_TV, PROVIDER_YOUTUBE],
+      buy: [PROVIDER_APPLE_TV, PROVIDER_GOOGLE_PLAY],
+    },
+    US: {
+      flatrate: [PROVIDER_NETFLIX],
+      rent: [PROVIDER_APPLE_TV, PROVIDER_YOUTUBE],
+      buy: [PROVIDER_APPLE_TV],
+    },
+  },
+  900002: {
+    IN: {
+      flatrate: [PROVIDER_NETFLIX],
+      rent: [PROVIDER_GOOGLE_PLAY],
+      buy: [PROVIDER_APPLE_TV],
+    },
+    US: {
+      flatrate: [PROVIDER_HULU],
+      rent: [PROVIDER_APPLE_TV],
+      buy: [PROVIDER_APPLE_TV, PROVIDER_GOOGLE_PLAY],
+    },
+  },
+  900003: {
+    IN: {
+      flatrate: [PROVIDER_JIOCINEMA],
+      rent: [PROVIDER_YOUTUBE],
+      buy: [PROVIDER_GOOGLE_PLAY],
+    },
+    US: {
+      flatrate: [PROVIDER_MAX],
+      rent: [PROVIDER_APPLE_TV],
+      buy: [PROVIDER_YOUTUBE],
+    },
+  },
+  900004: {
+    IN: {
+      flatrate: [PROVIDER_HOTSTAR],
+      rent: [PROVIDER_APPLE_TV],
+      buy: [PROVIDER_APPLE_TV, PROVIDER_GOOGLE_PLAY],
+    },
+    US: {
+      flatrate: [PROVIDER_NETFLIX],
+      rent: [PROVIDER_APPLE_TV, PROVIDER_YOUTUBE],
+      buy: [PROVIDER_APPLE_TV],
+    },
+  },
+  900005: {
+    IN: {
+      flatrate: [PROVIDER_PRIME],
+      rent: [PROVIDER_GOOGLE_PLAY],
+      buy: [PROVIDER_APPLE_TV],
+    },
+    US: {
+      flatrate: [PROVIDER_MAX],
+      rent: [PROVIDER_APPLE_TV],
+      buy: [PROVIDER_GOOGLE_PLAY],
+    },
+  },
+  900006: {
+    IN: {
+      flatrate: [PROVIDER_NETFLIX, PROVIDER_JIOCINEMA],
+      rent: [PROVIDER_YOUTUBE],
+      buy: [PROVIDER_APPLE_TV],
+    },
+    US: {
+      flatrate: [PROVIDER_PRIME],
+      rent: [PROVIDER_YOUTUBE],
+      buy: [PROVIDER_APPLE_TV],
+    },
+  },
+  900007: {
+    IN: {
+      flatrate: [PROVIDER_PRIME],
+      rent: [PROVIDER_APPLE_TV],
+      buy: [PROVIDER_GOOGLE_PLAY],
+    },
+    US: {
+      flatrate: [PROVIDER_HULU],
+      rent: [PROVIDER_APPLE_TV],
+      buy: [PROVIDER_APPLE_TV],
+    },
+  },
+  900008: {
+    IN: {
+      flatrate: [PROVIDER_NETFLIX],
+      rent: [PROVIDER_YOUTUBE],
+      buy: [PROVIDER_GOOGLE_PLAY],
+    },
+    US: {
+      flatrate: [PROVIDER_NETFLIX],
+      rent: [PROVIDER_APPLE_TV],
+      buy: [PROVIDER_APPLE_TV],
+    },
+  },
+  900009: {
+    IN: {
+      flatrate: [PROVIDER_HOTSTAR, PROVIDER_JIOCINEMA],
+      rent: [PROVIDER_APPLE_TV, PROVIDER_GOOGLE_PLAY],
+      buy: [PROVIDER_APPLE_TV],
+    },
+    US: {
+      flatrate: [PROVIDER_MAX],
+      rent: [PROVIDER_YOUTUBE],
+      buy: [PROVIDER_APPLE_TV],
+    },
+  },
+  900010: {
+    IN: {
+      flatrate: [PROVIDER_NETFLIX],
+      rent: [PROVIDER_GOOGLE_PLAY],
+      buy: [PROVIDER_APPLE_TV],
+    },
+    US: {
+      flatrate: [PROVIDER_PRIME],
+      rent: [PROVIDER_APPLE_TV],
+      buy: [PROVIDER_GOOGLE_PLAY],
+    },
+  },
+  900011: {
+    IN: {
+      flatrate: [PROVIDER_JIOCINEMA],
+      rent: [PROVIDER_YOUTUBE],
+      buy: [PROVIDER_GOOGLE_PLAY],
+    },
+    US: {
+      flatrate: [PROVIDER_HULU],
+      rent: [PROVIDER_YOUTUBE],
+      buy: [PROVIDER_APPLE_TV],
+    },
+  },
+  // Intentionally US-only so missing-IN region fallback is easy to verify in fixtures.
+  900012: {
+    US: {
+      flatrate: [PROVIDER_MAX],
+      rent: [PROVIDER_APPLE_TV],
+      buy: [PROVIDER_APPLE_TV],
+    },
+  },
+};
+
+function getFixtureWatchProviders(movieId: number, region: string): MovieWatchProviders {
+  const normalizedRegion = region.trim().toUpperCase() || TMDB_DEFAULT_REGION;
+  const entry = FIXTURE_PROVIDERS_BY_MOVIE[movieId]?.[normalizedRegion];
+  if (!entry) {
+    return {
+      region: normalizedRegion,
+      link: null,
+      flatrate: [],
+      rent: [],
+      buy: [],
+    };
+  }
+
+  return {
+    region: normalizedRegion,
+    link: `https://www.themoviedb.org/movie/${movieId}/watch?locale=${normalizedRegion}`,
+    flatrate: entry.flatrate,
+    rent: entry.rent,
+    buy: entry.buy,
+  };
+}
+
+function getFixtureRecommendations(movie: BaseFixtureMovie): MovieSummary[] {
+  const genreSet = new Set(movie.genreIds);
+  return FIXTURE_MOVIES.filter((candidate) => candidate.id !== movie.id)
+    .map((candidate) => ({
+      candidate,
+      overlap: candidate.genreIds.filter((genreId) => genreSet.has(genreId)).length,
+    }))
+    .sort(
+      (a, b) =>
+        b.overlap - a.overlap ||
+        b.candidate.voteAverage - a.candidate.voteAverage ||
+        a.candidate.id - b.candidate.id,
+    )
+    .slice(0, TMDB_MAX_RECOMMENDATIONS)
+    .map(({ candidate }) => toSummary(candidate));
+}
+
+function toSummary(movie: BaseFixtureMovie): MovieSummary {
   const {
     tagline: _tagline,
     runtimeMinutes: _runtimeMinutes,
@@ -409,7 +636,7 @@ function toSummary(movie: MovieDetails): MovieSummary {
   return summary;
 }
 
-function paginateSummaries(items: MovieDetails[], page: number): PaginatedMovies {
+function paginateSummaries(items: BaseFixtureMovie[], page: number): PaginatedMovies {
   const totalResults = items.length;
   const totalPages = totalResults === 0 ? 0 : Math.ceil(totalResults / FIXTURE_PAGE_SIZE);
   const start = (page - 1) * FIXTURE_PAGE_SIZE;
@@ -439,7 +666,7 @@ export function getFixtureMovieList(
   category: MovieListCategory,
   page: number,
 ): PaginatedMovies {
-  let ordered: MovieDetails[];
+  let ordered: BaseFixtureMovie[];
   switch (category) {
     case 'top_rated':
       ordered = [...FIXTURE_MOVIES].sort((a, b) => b.voteAverage - a.voteAverage);
@@ -513,10 +740,17 @@ export function getAllFixtureMovieSummaries(): MovieSummary[] {
   return FIXTURE_MOVIES.map(toSummary);
 }
 
-export function getFixtureMovieDetails(movieId: number): MovieDetails {
+export function getFixtureMovieDetails(
+  movieId: number,
+  region: string = TMDB_DEFAULT_REGION,
+): MovieDetails {
   const match = FIXTURE_MOVIES.find((movie) => movie.id === movieId);
   if (!match) {
     throw new HttpsError('not-found', 'The requested movie could not be found.');
   }
-  return match;
+  return {
+    ...match,
+    watchProviders: getFixtureWatchProviders(movieId, region),
+    recommendations: getFixtureRecommendations(match),
+  };
 }

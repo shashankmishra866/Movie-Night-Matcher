@@ -1,8 +1,20 @@
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 
-import { tmdbCache } from './cache.js';
+import {
+  buildDiscoverCacheKey,
+  buildMovieDetailsCacheKey,
+  buildMovieListCacheKey,
+  buildSearchCacheKey,
+  buildTrendingCacheKey,
+  tmdbCache,
+} from './cache.js';
 import { fetchTmdbJson } from './client.js';
-import { resolveTmdbRuntimeMode, TMDB_CACHE_TTL_MS, tmdbApiToken } from './config.js';
+import {
+  resolveTmdbRuntimeMode,
+  TMDB_CACHE_TTL_MS,
+  TMDB_DEFAULT_REGION,
+  tmdbApiToken,
+} from './config.js';
 import {
   FIXTURE_GENRES,
   getFixtureDiscoverMovies,
@@ -113,7 +125,9 @@ export const tmdbGetMovieList = onCall(
       return getFixtureMovieList(input.category, input.page);
     }
 
-    const cacheKey = `list:${input.category}:${input.page}:${input.region ?? ''}`;
+    const effectiveRegion =
+      input.category === 'trending' ? undefined : (input.region ?? TMDB_DEFAULT_REGION);
+    const cacheKey = buildMovieListCacheKey(input.category, input.page, effectiveRegion);
     const cached = tmdbCache.get(cacheKey) as PaginatedMovies | undefined;
     if (cached) {
       return { ...cached, source: 'cache' };
@@ -125,7 +139,7 @@ export const tmdbGetMovieList = onCall(
       query: {
         page: input.page,
         include_adult: false,
-        region: input.category === 'trending' ? undefined : input.region,
+        region: effectiveRegion,
       },
     });
     const parsed = tmdbPaginatedMoviesPayloadSchema.safeParse(raw);
@@ -154,7 +168,7 @@ export const tmdbGetTrendingMovies = onCall(
       return getFixtureTrendingMovies(input.timeWindow, input.page);
     }
 
-    const cacheKey = `trending:${input.timeWindow}:${input.page}`;
+    const cacheKey = buildTrendingCacheKey(input.timeWindow, input.page);
     const cached = tmdbCache.get(cacheKey) as PaginatedMovies | undefined;
     if (cached) {
       return { ...cached, source: 'cache' };
@@ -189,7 +203,8 @@ export const tmdbDiscoverMovies = onCall(
     }
 
     const sortedGenres = input.genreIds ? [...input.genreIds].sort((a, b) => a - b).join(',') : '';
-    const cacheKey = `discover:${input.page}:${sortedGenres}:${input.year ?? ''}:${input.minRating ?? ''}:${input.sortBy}:${input.region ?? ''}`;
+    const effectiveRegion = input.region ?? TMDB_DEFAULT_REGION;
+    const cacheKey = buildDiscoverCacheKey({ ...input, region: effectiveRegion });
     const cached = tmdbCache.get(cacheKey) as PaginatedMovies | undefined;
     if (cached) {
       return { ...cached, source: 'cache' };
@@ -207,7 +222,7 @@ export const tmdbDiscoverMovies = onCall(
         primary_release_year: input.year,
         'vote_average.gte': input.minRating,
         'vote_count.gte': input.sortBy === 'vote_average.desc' ? 200 : 20,
-        region: input.region,
+        region: effectiveRegion,
       },
     });
     const parsed = tmdbPaginatedMoviesPayloadSchema.safeParse(raw);
@@ -233,7 +248,8 @@ export const tmdbSearchMovies = onCall(
       return getFixtureSearchMovies(input);
     }
 
-    const cacheKey = `search:${input.query.toLowerCase()}:${input.page}:${input.year ?? ''}:${input.region ?? ''}`;
+    const effectiveRegion = input.region ?? TMDB_DEFAULT_REGION;
+    const cacheKey = buildSearchCacheKey({ ...input, region: effectiveRegion });
     const cached = tmdbCache.get(cacheKey) as PaginatedMovies | undefined;
     if (cached) {
       return { ...cached, source: 'cache' };
@@ -247,7 +263,7 @@ export const tmdbSearchMovies = onCall(
         page: input.page,
         include_adult: false,
         primary_release_year: input.year,
-        region: input.region,
+        region: effectiveRegion,
       },
     });
     const parsed = tmdbPaginatedMoviesPayloadSchema.safeParse(raw);
@@ -270,10 +286,10 @@ export const tmdbGetMovieDetails = onCall(
     const input = parseInput(getMovieDetailsInputSchema, request.data);
     const mode = getRuntimeOrThrow();
     if (mode.useFixtures) {
-      return { movie: getFixtureMovieDetails(input.movieId), source: 'fixture' };
+      return { movie: getFixtureMovieDetails(input.movieId, input.region), source: 'fixture' };
     }
 
-    const cacheKey = `details:${input.movieId}`;
+    const cacheKey = buildMovieDetailsCacheKey(input.movieId, input.region);
     const cached = tmdbCache.get(cacheKey) as MovieDetailsResponse | undefined;
     if (cached) {
       return { ...cached, source: 'cache' };
@@ -283,7 +299,7 @@ export const tmdbGetMovieDetails = onCall(
       path: `/movie/${input.movieId}`,
       token: mode.token!,
       query: {
-        append_to_response: 'credits,videos',
+        append_to_response: 'credits,videos,watch/providers,recommendations',
       },
     });
     const parsed = tmdbMovieDetailsPayloadSchema.safeParse(raw);
@@ -292,7 +308,7 @@ export const tmdbGetMovieDetails = onCall(
     }
 
     const response: MovieDetailsResponse = {
-      movie: normalizeMovieDetails(parsed.data),
+      movie: normalizeMovieDetails(parsed.data, input.region),
       source: 'tmdb',
     };
     tmdbCache.set(cacheKey, response, TMDB_CACHE_TTL_MS.details);

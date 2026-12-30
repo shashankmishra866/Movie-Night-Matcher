@@ -1,13 +1,16 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Stack, ThemeProvider } from 'expo-router';
+import * as Linking from 'expo-linking';
+import { router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { LoadingScreen } from '@/components/feedback/LoadingScreen';
 import { AuthProvider, useAuthStore } from '@/features/auth';
+import { clearProfileCache } from '@/features/profile';
+import { resolveInviteAction, useRoomsStore } from '@/features/rooms';
 import { queryClient } from '@/lib/query-client';
 import { cinemaNavigationTheme, colors } from '@/theme';
 
@@ -15,13 +18,80 @@ void SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
   const status = useAuthStore((state) => state.status);
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
+  const pendingInviteCode = useRoomsStore((state) => state.pendingInviteCode);
+  const setPendingInviteCode = useRoomsStore((state) => state.setPendingInviteCode);
+  const clearPendingInviteCode = useRoomsStore((state) => state.clearPendingInviteCode);
+
   const isAuthenticated = status === 'authenticated';
+  const previousUidRef = useRef<string | null>(uid);
+  const lastHandledUrlRef = useRef<string | null>(null);
+  const resumedCodeRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (status !== 'initializing') {
       void SplashScreen.hideAsync();
     }
   }, [status]);
+
+  // Clear owner-scoped profile caches on sign-out or account switch.
+  useEffect(() => {
+    const prevUid = previousUidRef.current;
+    if (prevUid !== uid) {
+      if (prevUid) {
+        clearProfileCache(queryClient, prevUid);
+      } else if (!uid) {
+        clearProfileCache(queryClient);
+      }
+      previousUidRef.current = uid;
+      resumedCodeRef.current = null;
+    }
+  }, [uid]);
+
+  // Capture incoming invitation deep links without looping or duplicating navigation.
+  useEffect(() => {
+    if (status === 'initializing') {
+      return;
+    }
+
+    const handleIncomingUrl = (url: string | null) => {
+      if (!url || lastHandledUrlRef.current === url) {
+        return;
+      }
+      const action = resolveInviteAction({ url, isAuthenticated });
+      if (action.type === 'ignore') {
+        return;
+      }
+      lastHandledUrlRef.current = url;
+      if (action.type === 'store_pending') {
+        setPendingInviteCode(action.code);
+        return;
+      }
+      clearPendingInviteCode();
+      router.push({ pathname: '/rooms/join', params: { code: action.code } });
+    };
+
+    void Linking.getInitialURL().then(handleIncomingUrl);
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      handleIncomingUrl(url);
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [clearPendingInviteCode, isAuthenticated, setPendingInviteCode, status]);
+
+  // Resume a preserved invitation exactly once after successful sign-in.
+  useEffect(() => {
+    if (!isAuthenticated || !pendingInviteCode) {
+      return;
+    }
+    if (resumedCodeRef.current === pendingInviteCode) {
+      return;
+    }
+    resumedCodeRef.current = pendingInviteCode;
+    clearPendingInviteCode();
+    router.push({ pathname: '/rooms/join', params: { code: pendingInviteCode } });
+  }, [clearPendingInviteCode, isAuthenticated, pendingInviteCode]);
 
   if (status === 'initializing') {
     return <LoadingScreen message="Checking your session..." />;
@@ -122,6 +192,17 @@ function RootNavigator() {
             headerStyle: { backgroundColor: colors.background.surface },
             headerTintColor: colors.text.primary,
             headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="profile"
+          options={{
+            headerShown: true,
+            title: 'Profile & Lists',
+            headerStyle: { backgroundColor: colors.background.canvas },
+            headerTintColor: colors.text.primary,
+            headerShadowVisible: false,
+            animation: 'slide_from_right',
           }}
         />
         <Stack.Screen

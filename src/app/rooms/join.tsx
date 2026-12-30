@@ -26,14 +26,21 @@ export default function JoinRoomScreen() {
   const clearPendingInviteCode = useRoomsStore((state) => state.clearPendingInviteCode);
 
   const [code, setCode] = useState(rawParamCode ? normalizeRoomCode(rawParamCode) : '');
+  const [prevParamCode, setPrevParamCode] = useState(rawParamCode);
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [codeError, setCodeError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
+  if (rawParamCode !== prevParamCode) {
+    setPrevParamCode(rawParamCode);
     if (rawParamCode) {
       setCode(normalizeRoomCode(rawParamCode));
+    }
+  }
+
+  useEffect(() => {
+    if (rawParamCode) {
       clearPendingInviteCode();
     }
   }, [clearPendingInviteCode, rawParamCode]);
@@ -48,6 +55,7 @@ export default function JoinRoomScreen() {
     });
 
     if (!parsed.success) {
+      clearPendingInviteCode();
       setCodeError(parsed.error.issues[0]?.message ?? 'Enter a valid 6-character code.');
       return;
     }
@@ -55,8 +63,10 @@ export default function JoinRoomScreen() {
     setLoading(true);
     try {
       const joined = await joinRoomByCode(parsed.data.code, parsed.data.displayName);
+      clearPendingInviteCode();
       router.replace({ pathname: '/rooms/[roomId]', params: { roomId: joined.roomId } });
     } catch (error) {
+      clearPendingInviteCode();
       setFormError(getRoomErrorMessage(error));
     } finally {
       setLoading(false);

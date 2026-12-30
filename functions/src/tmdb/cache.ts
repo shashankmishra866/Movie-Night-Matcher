@@ -1,4 +1,6 @@
-import { TMDB_CACHE_MAX_ENTRIES } from './config.js';
+import { TMDB_CACHE_MAX_ENTRIES, TMDB_DEFAULT_REGION } from './config.js';
+import type { DiscoverMoviesInput, SearchMoviesInput } from './schemas.js';
+import type { MovieListCategory } from './types.js';
 
 interface CacheEntry<T> {
   value: T;
@@ -61,3 +63,34 @@ export class TtlCache<T = unknown> {
 }
 
 export const tmdbCache = new TtlCache();
+
+export function buildTrendingCacheKey(timeWindow: 'day' | 'week', page: number): string {
+  return `trending:${timeWindow}:${page}`;
+}
+
+export function buildMovieListCacheKey(
+  category: MovieListCategory,
+  page: number,
+  region?: string,
+): string {
+  if (category === 'trending') {
+    return buildTrendingCacheKey('week', page);
+  }
+  return `list:${category}:${page}:${region ?? TMDB_DEFAULT_REGION}`;
+}
+
+export function buildDiscoverCacheKey(input: DiscoverMoviesInput): string {
+  const sortedGenres = input.genreIds ? [...input.genreIds].sort((a, b) => a - b).join(',') : '';
+  return `discover:${input.page}:${sortedGenres}:${input.year ?? ''}:${input.minRating ?? ''}:${input.sortBy}:${input.region ?? TMDB_DEFAULT_REGION}`;
+}
+
+export function buildSearchCacheKey(input: SearchMoviesInput): string {
+  return `search:${input.query.toLowerCase()}:${input.page}:${input.year ?? ''}:${input.region ?? TMDB_DEFAULT_REGION}`;
+}
+
+export function buildMovieDetailsCacheKey(
+  movieId: number,
+  region: string = TMDB_DEFAULT_REGION,
+): string {
+  return `details:${movieId}:${region}`;
+}

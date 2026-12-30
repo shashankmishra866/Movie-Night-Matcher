@@ -24,6 +24,7 @@ export {
   useRoomParticipants,
   useRoomSubscription,
 } from './hooks';
+export { parseInviteCodeFromUrl, resolveInviteAction } from './inviteLink';
 export {
   createRoomFormSchema,
   joinRoomFormSchema,

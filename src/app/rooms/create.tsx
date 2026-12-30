@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { Sparkles } from 'lucide-react-native';
+import { EyeOff, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { ErrorBanner } from '@/components/feedback/ErrorBanner';
 import { Screen } from '@/components/layout/Screen';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Text } from '@/components/ui/Text';
+import { useGenresQuery } from '@/features/discovery';
 import {
   ALLOWED_THRESHOLD_PRESETS,
   ALLOWED_TTL_HOURS,
@@ -37,6 +38,8 @@ const PARTICIPANT_PRESETS = [2, 4, 6, 8, 12] as const;
 export default function CreateRoomScreen() {
   const [name, setName] = useState('');
   const [category, setCategory] = useState<RoomDeckCategory>('trending');
+  const [selectedGenreIds, setSelectedGenreIds] = useState<number[]>([]);
+  const [excludeWatched, setExcludeWatched] = useState(false);
   const [matchMode, setMatchMode] = useState<RoomMatchMode>('unanimous');
   const [thresholdRatio, setThresholdRatio] = useState<ThresholdPreset>(0.67);
   const [ttlHours, setTtlHours] = useState<RoomTtlHours>(DEFAULT_ROOM_TTL_HOURS);
@@ -44,6 +47,21 @@ export default function CreateRoomScreen() {
   const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const genresQuery = useGenresQuery();
+  const genres = genresQuery.data?.genres ?? [];
+
+  const handleToggleGenre = (genreId: number) => {
+    setSelectedGenreIds((prev) => {
+      if (prev.includes(genreId)) {
+        return prev.filter((id) => id !== genreId);
+      }
+      if (prev.length >= 5) {
+        return prev;
+      }
+      return [...prev, genreId];
+    });
+  };
 
   const handleCreate = async () => {
     setFormError(null);
@@ -57,9 +75,10 @@ export default function CreateRoomScreen() {
       },
       deckFilters: {
         category,
-        genreIds: [],
+        genreIds: selectedGenreIds,
         minRating: null,
         year: null,
+        excludeWatched,
       },
       ttlHours,
       maxParticipants,
@@ -131,6 +150,65 @@ export default function CreateRoomScreen() {
               );
             })}
           </View>
+        </View>
+
+        {genres.length > 0 ? (
+          <View style={styles.section}>
+            <Text variant="label" tone="secondary">
+              Genres (optional, {selectedGenreIds.length}/5)
+            </Text>
+            <View style={styles.pillRow}>
+              {genres.map((genre) => {
+                const active = selectedGenreIds.includes(genre.id);
+                const disabled = !active && selectedGenreIds.length >= 5;
+                return (
+                  <Pressable
+                    key={genre.id}
+                    disabled={disabled}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active, disabled }}
+                    onPress={() => handleToggleGenre(genre.id)}
+                    style={[
+                      styles.pill,
+                      active && styles.pillAmber,
+                      disabled && styles.pillDisabled,
+                    ]}
+                    testID={`create-room-genre-${genre.id}`}
+                  >
+                    <Text
+                      variant="caption"
+                      tone={active ? 'amber' : 'secondary'}
+                      style={styles.pillText}
+                    >
+                      {genre.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.toggleRow}>
+          <View style={styles.toggleCopy}>
+            <View style={styles.toggleTitleRow}>
+              <EyeOff size={15} color={excludeWatched ? colors.brand.amber : colors.text.muted} />
+              <Text variant="label" tone="primary">
+                Exclude My Watched Movies
+              </Text>
+            </View>
+            <Text variant="caption" tone="muted">
+              Skipped server-side when building the deck. Your watched history stays private.
+            </Text>
+          </View>
+          <Switch
+            value={excludeWatched}
+            onValueChange={setExcludeWatched}
+            trackColor={{ false: colors.background.higher, true: colors.brand.coral }}
+            thumbColor={colors.text.primary}
+            accessibilityLabel="Exclude my watched movies from room deck"
+            testID="create-room-exclude-watched-switch"
+          />
         </View>
 
         <View style={styles.section}>
@@ -296,5 +374,28 @@ const styles = StyleSheet.create({
   },
   pillText: {
     fontWeight: '600',
+  },
+  pillDisabled: {
+    opacity: 0.4,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    padding: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.background.elevated,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  toggleCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  toggleTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
 });

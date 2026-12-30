@@ -92,21 +92,21 @@ export function useVoteSync(roomId: string | null) {
   ]);
 
   // Automatically flush queued votes when connectivity returns.
+  const myPendingCount = uid ? pendingVotes.filter((entry) => entry.uid === uid).length : 0;
   useEffect(() => {
     if (!uid || !hydrated) return;
-    const mine = pendingVotes.filter((entry) => entry.uid === uid);
 
     if (!isOnline) {
       setSyncStatus('offline');
       return;
     }
 
-    if (mine.length > 0 && !flushingRef.current) {
+    if (myPendingCount > 0 && !flushingRef.current) {
       void flushNow();
     } else if (syncStatus === 'offline') {
       setSyncStatus('idle');
     }
-  }, [flushNow, hydrated, isOnline, pendingVotes.length, setSyncStatus, syncStatus, uid]);
+  }, [flushNow, hydrated, isOnline, myPendingCount, setSyncStatus, syncStatus, uid]);
 
   const submitVote = useCallback(
     async (params: {

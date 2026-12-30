@@ -3,15 +3,19 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import {
+  Bookmark,
+  BookmarkCheck,
   Calendar,
+  Check,
   Clapperboard,
   Clock,
+  Eye,
   Play,
   RotateCcw,
   Star,
   UserRound,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -20,7 +24,21 @@ import { LoadingScreen } from '@/components/feedback/LoadingScreen';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
-import { getDiscoveryErrorMessage, useMovieDetailsQuery } from '@/features/discovery';
+import {
+  getDiscoveryErrorMessage,
+  MoreLikeThisRow,
+  useMovieDetailsQuery,
+  WatchProvidersSection,
+  type MovieSummary,
+} from '@/features/discovery';
+import {
+  getProfileErrorMessage,
+  useEffectiveRegion,
+  useMarkWatchedMutation,
+  useToggleWatchlistMutation,
+  useWatchedHistoryQuery,
+  useWatchlistQuery,
+} from '@/features/profile';
 import { colors, layout, radii, spacing } from '@/theme';
 
 function formatRuntime(minutes: number | null): string | null {
@@ -38,11 +56,48 @@ export default function MovieDetailsScreen() {
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const parsedId = rawId && /^\d+$/.test(rawId) ? Number.parseInt(rawId, 10) : null;
 
-  const [heroError, setHeroError] = useState(false);
-  const [heroLoading, setHeroLoading] = useState(true);
-  const [posterError, setPosterError] = useState(false);
+  const preferredRegion = useEffectiveRegion();
+  const { data, isLoading, isError, error, refetch } = useMovieDetailsQuery(
+    parsedId,
+    preferredRegion,
+  );
 
-  const { data, isLoading, isError, error, refetch } = useMovieDetailsQuery(parsedId);
+  const watchlistQuery = useWatchlistQuery();
+  const watchedQuery = useWatchedHistoryQuery();
+  const toggleWatchlistMutation = useToggleWatchlistMutation();
+  const markWatchedMutation = useMarkWatchedMutation();
+
+  const [imageState, setImageState] = useState<{
+    movieId: number | null;
+    heroError: boolean;
+    heroLoading: boolean;
+    posterError: boolean;
+  }>({
+    movieId: parsedId,
+    heroError: false,
+    heroLoading: true,
+    posterError: false,
+  });
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const isCurrentMovie = imageState.movieId === parsedId;
+  const heroError = isCurrentMovie ? imageState.heroError : false;
+  const heroLoading = isCurrentMovie ? imageState.heroLoading : true;
+  const posterError = isCurrentMovie ? imageState.posterError : false;
+
+  const isInWatchlist = useMemo(() => {
+    if (parsedId === null) return false;
+    return (watchlistQuery.data ?? []).some((item) => item.movieId === parsedId);
+  }, [parsedId, watchlistQuery.data]);
+
+  const watchedEntry = useMemo(() => {
+    if (parsedId === null) return null;
+    return (watchedQuery.data ?? []).find((item) => item.movieId === parsedId) ?? null;
+  }, [parsedId, watchedQuery.data]);
+
+  const handleOpenRecommendation = useCallback((rec: MovieSummary) => {
+    router.push({ pathname: '/movie/[id]', params: { id: String(rec.id) } });
+  }, []);
 
   if (parsedId === null) {
     return (
@@ -103,6 +158,44 @@ export default function MovieDetailsScreen() {
     );
   };
 
+  const buildMovieMetadata = () => ({
+    title: movie.title,
+    posterPath: movie.posterPath,
+    posterUrl: movie.posterUrl,
+    releaseYear: movie.releaseYear,
+    voteAverage: movie.voteAverage,
+    genreIds: movie.genreIds,
+  });
+
+  const handleToggleWatchlist = async () => {
+    setActionError(null);
+    try {
+      await toggleWatchlistMutation.mutateAsync(
+        isInWatchlist ? { movieId: movie.id } : { movieId: movie.id, movie: buildMovieMetadata() },
+      );
+    } catch (err) {
+      setActionError(getProfileErrorMessage(err));
+    }
+  };
+
+  const handleToggleWatched = async () => {
+    setActionError(null);
+    try {
+      if (watchedEntry) {
+        await markWatchedMutation.mutateAsync({ action: 'remove', movieId: movie.id });
+      } else {
+        await markWatchedMutation.mutateAsync({
+          action: 'set',
+          movieId: movie.id,
+          movie: buildMovieMetadata(),
+          rating: null,
+        });
+      }
+    } catch (err) {
+      setActionError(getProfileErrorMessage(err));
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom', 'left', 'right']}>
       <Stack.Screen options={{ title: movie.title }} />
@@ -117,11 +210,30 @@ export default function MovieDetailsScreen() {
                 contentFit="cover"
                 transition={280}
                 cachePolicy="memory-disk"
-                onLoadEnd={() => setHeroLoading(false)}
-                onError={() => {
-                  setHeroLoading(false);
-                  setHeroError(true);
-                }}
+                onLoadEnd={() =>
+                  setImageState((prev) =>
+                    prev.movieId === parsedId
+                      ? { ...prev, heroLoading: false }
+                      : {
+                          movieId: parsedId,
+                          heroError: false,
+                          heroLoading: false,
+                          posterError: false,
+                        },
+                  )
+                }
+                onError={() =>
+                  setImageState((prev) =>
+                    prev.movieId === parsedId
+                      ? { ...prev, heroLoading: false, heroError: true }
+                      : {
+                          movieId: parsedId,
+                          heroError: true,
+                          heroLoading: false,
+                          posterError: false,
+                        },
+                  )
+                }
               />
             </>
           ) : (
@@ -162,7 +274,18 @@ export default function MovieDetailsScreen() {
                 contentFit="cover"
                 transition={220}
                 cachePolicy="memory-disk"
-                onError={() => setPosterError(true)}
+                onError={() =>
+                  setImageState((prev) =>
+                    prev.movieId === parsedId
+                      ? { ...prev, posterError: true }
+                      : {
+                          movieId: parsedId,
+                          heroError: false,
+                          heroLoading: false,
+                          posterError: true,
+                        },
+                  )
+                }
               />
             ) : null}
 
@@ -222,16 +345,54 @@ export default function MovieDetailsScreen() {
                 </View>
               ) : null}
 
-              {movie.trailerYoutubeKey ? (
-                <View style={styles.trailerWrap}>
+              <View style={styles.actionsRow}>
+                {movie.trailerYoutubeKey ? (
                   <Button
                     label="Watch Trailer"
-                    fullWidth={!isWideScreen}
+                    fullWidth={false}
                     onPress={() => void handleWatchTrailer()}
                     icon={<Play size={18} color={colors.text.onBrand} fill={colors.text.onBrand} />}
                   />
-                </View>
-              ) : null}
+                ) : null}
+
+                <Button
+                  label={isInWatchlist ? 'In Watchlist' : 'Watchlist'}
+                  variant="secondary"
+                  fullWidth={false}
+                  loading={toggleWatchlistMutation.isPending}
+                  disabled={markWatchedMutation.isPending}
+                  onPress={() => void handleToggleWatchlist()}
+                  style={isInWatchlist ? styles.activeWatchlistBtn : undefined}
+                  icon={
+                    isInWatchlist ? (
+                      <BookmarkCheck size={17} color={colors.brand.amber} />
+                    ) : (
+                      <Bookmark size={17} color={colors.text.primary} />
+                    )
+                  }
+                  testID="movie-watchlist-button"
+                />
+
+                <Button
+                  label={watchedEntry ? 'Watched' : 'Mark Watched'}
+                  variant="secondary"
+                  fullWidth={false}
+                  loading={markWatchedMutation.isPending}
+                  disabled={toggleWatchlistMutation.isPending}
+                  onPress={() => void handleToggleWatched()}
+                  style={watchedEntry ? styles.activeWatchedBtn : undefined}
+                  icon={
+                    watchedEntry ? (
+                      <Check size={17} color={colors.status.success} />
+                    ) : (
+                      <Eye size={17} color={colors.text.primary} />
+                    )
+                  }
+                  testID="movie-watched-button"
+                />
+              </View>
+
+              {actionError ? <ErrorBanner message={actionError} /> : null}
             </View>
           </View>
 
@@ -253,6 +414,8 @@ export default function MovieDetailsScreen() {
               </View>
             ) : null}
           </Card>
+
+          <WatchProvidersSection providers={movie.watchProviders} />
 
           {movie.cast.length > 0 ? (
             <View style={styles.castSection}>
@@ -291,6 +454,13 @@ export default function MovieDetailsScreen() {
               </ScrollView>
             </View>
           ) : null}
+
+          <MoreLikeThisRow
+            recommendations={movie.recommendations}
+            cardWidth={isWideScreen ? 168 : 140}
+            isWideScreen={isWideScreen}
+            onPressMovie={handleOpenRecommendation}
+          />
 
           <Text variant="caption" tone="muted" style={styles.attribution}>
             {source === 'fixture'
@@ -468,9 +638,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border.subtle,
   },
-  trailerWrap: {
+  actionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
     paddingTop: spacing.xxs,
-    alignSelf: 'flex-start',
+  },
+  activeWatchlistBtn: {
+    borderColor: colors.brand.amberBorder,
+    backgroundColor: colors.brand.amberSoft,
+  },
+  activeWatchedBtn: {
+    borderColor: colors.status.successBorder,
+    backgroundColor: colors.status.successSoft,
   },
   directorRow: {
     flexDirection: 'row',

@@ -32,7 +32,13 @@ describe('rooms client api', () => {
     const res = await createRoom({
       name: 'Friday Night',
       matchRule: { mode: 'threshold', thresholdRatio: 0.67 },
-      deckFilters: { category: 'trending', genreIds: [], minRating: null, year: null },
+      deckFilters: {
+        category: 'trending',
+        genreIds: [],
+        minRating: null,
+        year: null,
+        excludeWatched: false,
+      },
       ttlHours: 24,
       maxParticipants: 12,
     });

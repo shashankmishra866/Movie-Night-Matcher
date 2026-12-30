@@ -7,6 +7,13 @@ export type MovieDataSource = 'tmdb' | 'cache' | 'fixture';
 
 export type FeedMode = 'trending' | 'discover' | 'search';
 
+export const DEFAULT_DISCOVERY_REGION = 'IN';
+
+export function normalizeDiscoveryRegion(region?: string | null): string {
+  const trimmed = region?.trim().toUpperCase();
+  return trimmed && /^[A-Z]{2}$/.test(trimmed) ? trimmed : DEFAULT_DISCOVERY_REGION;
+}
+
 export const MOVIE_LIST_SECTIONS: readonly {
   category: MovieListCategory;
   title: string;
@@ -45,6 +52,20 @@ export interface CastMember {
   profileUrl: string | null;
 }
 
+export interface WatchProvider {
+  providerId: number;
+  providerName: string;
+  logoUrl: string | null;
+}
+
+export interface MovieWatchProviders {
+  region: string;
+  link: string | null;
+  flatrate: WatchProvider[];
+  rent: WatchProvider[];
+  buy: WatchProvider[];
+}
+
 export interface MovieDetails extends MovieSummary {
   tagline: string | null;
   runtimeMinutes: number | null;
@@ -54,6 +75,8 @@ export interface MovieDetails extends MovieSummary {
   cast: CastMember[];
   trailerYoutubeKey: string | null;
   imdbId: string | null;
+  watchProviders: MovieWatchProviders;
+  recommendations: MovieSummary[];
 }
 
 export interface PaginatedMovies {

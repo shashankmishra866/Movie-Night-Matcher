@@ -3,12 +3,14 @@ import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions } from '@/lib/firebase';
 
 import { genresResponseSchema, movieDetailsResponseSchema, paginatedMoviesSchema } from './schemas';
-import type {
-  GenresResponse,
-  MovieDetailsResponse,
-  MovieFilters,
-  MovieListCategory,
-  PaginatedMovies,
+import {
+  DEFAULT_DISCOVERY_REGION,
+  normalizeDiscoveryRegion,
+  type GenresResponse,
+  type MovieDetailsResponse,
+  type MovieFilters,
+  type MovieListCategory,
+  type PaginatedMovies,
 } from './types';
 
 function parseOrThrow<T>(
@@ -110,11 +112,15 @@ export async function fetchSearchMovies(
   return parseOrThrow(paginatedMoviesSchema, response.data, 'search movies');
 }
 
-export async function fetchMovieDetails(movieId: number): Promise<MovieDetailsResponse> {
-  const callable = httpsCallable<{ movieId: number }, unknown>(
+export async function fetchMovieDetails(
+  movieId: number,
+  region: string = DEFAULT_DISCOVERY_REGION,
+): Promise<MovieDetailsResponse> {
+  const normalizedRegion = normalizeDiscoveryRegion(region);
+  const callable = httpsCallable<{ movieId: number; region: string }, unknown>(
     getFirebaseFunctions(),
     'tmdbGetMovieDetails',
   );
-  const response = await callable({ movieId });
+  const response = await callable({ movieId, region: normalizedRegion });
   return parseOrThrow(movieDetailsResponseSchema, response.data, 'movie details');
 }

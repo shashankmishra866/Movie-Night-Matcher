@@ -1,0 +1,76 @@
+import { z } from 'zod';
+
+import {
+  PROFILE_DEFAULT_REGION,
+  PROFILE_MAX_FAVORITE_GENRES,
+  PROFILE_MAX_RATING,
+  PROFILE_MIN_RATING,
+} from './types.js';
+
+export const preferredRegionSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Z]{2}$/, 'Region must be a 2-letter uppercase ISO code.')
+  .default(PROFILE_DEFAULT_REGION);
+
+export const favoriteGenreIdsSchema = z
+  .array(z.number().int().positive())
+  .max(PROFILE_MAX_FAVORITE_GENRES, `Choose up to ${PROFILE_MAX_FAVORITE_GENRES} favorite genres.`)
+  .default([]);
+
+export const movieIdSchema = z.number().int().positive();
+
+const safeHttpUrlOrNullSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((val) => /^https?:\/\//i.test(val), 'URL must use http or https.')
+  .nullable()
+  .optional()
+  .default(null);
+
+export const savedMovieSnapshotSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  posterPath: z.string().trim().max(200).nullable().optional().default(null),
+  posterUrl: safeHttpUrlOrNullSchema,
+  releaseYear: z.number().int().min(1888).max(2035).nullable().optional().default(null),
+  voteAverage: z.number().min(0).max(10).optional().default(0),
+  genreIds: z.array(z.number().int().positive()).max(10).optional().default([]),
+});
+
+export const savePreferencesInputSchema = z.object({
+  favoriteGenreIds: favoriteGenreIdsSchema,
+  preferredRegion: preferredRegionSchema,
+});
+
+export const toggleWatchlistInputSchema = z.object({
+  movieId: movieIdSchema,
+  movie: savedMovieSnapshotSchema.optional(),
+});
+
+export const watchedRatingSchema = z
+  .number()
+  .int()
+  .min(PROFILE_MIN_RATING)
+  .max(PROFILE_MAX_RATING)
+  .nullable()
+  .optional()
+  .default(null);
+
+export const markWatchedInputSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('set'),
+    movieId: movieIdSchema,
+    movie: savedMovieSnapshotSchema,
+    rating: watchedRatingSchema,
+  }),
+  z.object({
+    action: z.literal('remove'),
+    movieId: movieIdSchema,
+  }),
+]);
+
+export type SavePreferencesInput = z.infer<typeof savePreferencesInputSchema>;
+export type ToggleWatchlistInput = z.infer<typeof toggleWatchlistInputSchema>;
+export type MarkWatchedInput = z.infer<typeof markWatchedInputSchema>;
+export type SavedMovieSnapshotInput = z.infer<typeof savedMovieSnapshotSchema>;

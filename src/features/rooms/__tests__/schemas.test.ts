@@ -9,11 +9,27 @@ import {
 import { MAX_ROOM_PARTICIPANTS } from '@/features/rooms/types';
 
 describe('rooms client schemas', () => {
-  it('defaults to unanimous, 24h TTL, and max 12 participants', () => {
+  it('defaults to unanimous, 24h TTL, excludeWatched=false, and max 12 participants', () => {
     const parsed = createRoomFormSchema.parse({ name: 'Movie Night' });
     expect(parsed.matchRule).toEqual({ mode: 'unanimous', thresholdRatio: null });
     expect(parsed.ttlHours).toBe(24);
     expect(parsed.maxParticipants).toBe(MAX_ROOM_PARTICIPANTS);
+    expect(parsed.deckFilters.excludeWatched).toBe(false);
+    expect(parsed.deckFilters.genreIds).toEqual([]);
+
+    const withFilters = createRoomFormSchema.parse({
+      name: 'Sci-Fi Night',
+      deckFilters: { category: 'popular', genreIds: [878, 53], excludeWatched: true },
+    });
+    expect(withFilters.deckFilters.excludeWatched).toBe(true);
+    expect(withFilters.deckFilters.genreIds).toEqual([878, 53]);
+
+    expect(
+      createRoomFormSchema.safeParse({
+        name: 'Too Many Genres',
+        deckFilters: { genreIds: [1, 2, 3, 4, 5, 6] },
+      }).success,
+    ).toBe(false);
   });
 
   it('enforces approved threshold presets (50%, 67%, 75%)', () => {

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { DEFAULT_DISCOVERY_REGION } from './types';
+
 const movieDataSourceSchema = z.enum(['tmdb', 'cache', 'fixture']);
 
 export const genreSchema = z.object({
@@ -29,6 +31,20 @@ export const castMemberSchema = z.object({
   profileUrl: z.string().nullable(),
 });
 
+export const watchProviderSchema = z.object({
+  providerId: z.number().int(),
+  providerName: z.string(),
+  logoUrl: z.string().nullable(),
+});
+
+export const movieWatchProvidersSchema = z.object({
+  region: z.string(),
+  link: z.string().nullable(),
+  flatrate: z.array(watchProviderSchema),
+  rent: z.array(watchProviderSchema),
+  buy: z.array(watchProviderSchema),
+});
+
 export const movieDetailsSchema = movieSummarySchema.extend({
   tagline: z.string().nullable(),
   runtimeMinutes: z.number().int().nullable(),
@@ -38,6 +54,14 @@ export const movieDetailsSchema = movieSummarySchema.extend({
   cast: z.array(castMemberSchema),
   trailerYoutubeKey: z.string().nullable(),
   imdbId: z.string().nullable(),
+  watchProviders: movieWatchProvidersSchema.optional().default({
+    region: DEFAULT_DISCOVERY_REGION,
+    link: null,
+    flatrate: [],
+    rent: [],
+    buy: [],
+  }),
+  recommendations: z.array(movieSummarySchema).optional().default([]),
 });
 
 export const paginatedMoviesSchema = z.object({

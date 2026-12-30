@@ -30,6 +30,7 @@ export interface RoomDeckFilters {
   genreIds: number[];
   minRating: number | null;
   year: number | null;
+  excludeWatched: boolean;
 }
 
 export interface RoomDeckMeta {

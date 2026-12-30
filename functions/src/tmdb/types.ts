@@ -39,6 +39,20 @@ export interface CastMember {
   profileUrl: string | null;
 }
 
+export interface WatchProvider {
+  providerId: number;
+  providerName: string;
+  logoUrl: string | null;
+}
+
+export interface MovieWatchProviders {
+  region: string;
+  link: string | null;
+  flatrate: WatchProvider[];
+  rent: WatchProvider[];
+  buy: WatchProvider[];
+}
+
 export interface MovieDetails extends MovieSummary {
   tagline: string | null;
   runtimeMinutes: number | null;
@@ -48,6 +62,8 @@ export interface MovieDetails extends MovieSummary {
   cast: CastMember[];
   trailerYoutubeKey: string | null;
   imdbId: string | null;
+  watchProviders: MovieWatchProviders;
+  recommendations: MovieSummary[];
 }
 
 export interface PaginatedMovies {

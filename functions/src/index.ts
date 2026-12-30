@@ -8,9 +8,13 @@
  * Phase 3:
  * - ./rooms    — Room creation, unique join codes, lobby/lifecycle, deck pagination lock
  * - ./matching — Server-authoritative castVote transaction and match/fallback scoring
+ *
+ * Phase 4:
+ * - ./profile  — Owner-scoped user preferences, atomic watchlist toggle, watched history
  */
 
 export { castVote } from './matching/index.js';
+export { markWatched, savePreferences, toggleWatchlist } from './profile/index.js';
 export {
   closeRoom,
   createRoom,

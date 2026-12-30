@@ -1,8 +1,12 @@
 import {
   TMDB_BACKDROP_SIZE,
+  TMDB_DEFAULT_REGION,
   TMDB_IMAGE_BASE_URL,
+  TMDB_LOGO_SIZE,
   TMDB_MAX_CAST_MEMBERS,
   TMDB_MAX_PAGE,
+  TMDB_MAX_PROVIDERS_PER_BUCKET,
+  TMDB_MAX_RECOMMENDATIONS,
   TMDB_POSTER_SIZE,
   TMDB_PROFILE_SIZE,
 } from './config.js';
@@ -11,7 +15,15 @@ import type {
   TmdbMovieSummaryPayload,
   TmdbPaginatedMoviesPayload,
 } from './schemas.js';
-import type { CastMember, MovieDataSource, MovieDetails, MovieSummary, PaginatedMovies } from './types.js';
+import type {
+  CastMember,
+  MovieDataSource,
+  MovieDetails,
+  MovieSummary,
+  MovieWatchProviders,
+  PaginatedMovies,
+  WatchProvider,
+} from './types.js';
 
 export function buildTmdbImageUrl(path: string | null | undefined, size: string): string | null {
   if (!path || !path.startsWith('/')) {
@@ -74,7 +86,70 @@ function selectOfficialYoutubeTrailerKey(raw: TmdbMovieDetailsPayload): string |
   return official?.key ?? youtubeTrailers[0]?.key ?? null;
 }
 
-export function normalizeMovieDetails(raw: TmdbMovieDetailsPayload): MovieDetails {
+function normalizeProviderBucket(
+  providers: Array<{
+    provider_id: number;
+    provider_name: string;
+    logo_path?: string | null;
+    display_priority?: number;
+  }>,
+): WatchProvider[] {
+  const seen = new Set<number>();
+  return providers
+    .slice()
+    .sort((a, b) => (a.display_priority ?? 999) - (b.display_priority ?? 999))
+    .filter((entry) => {
+      if (seen.has(entry.provider_id)) {
+        return false;
+      }
+      seen.add(entry.provider_id);
+      return true;
+    })
+    .slice(0, TMDB_MAX_PROVIDERS_PER_BUCKET)
+    .map((entry) => ({
+      providerId: entry.provider_id,
+      providerName: entry.provider_name,
+      logoUrl: buildTmdbImageUrl(entry.logo_path, TMDB_LOGO_SIZE),
+    }));
+}
+
+function sanitizeAttributionLink(link: string | null | undefined): string | null {
+  const trimmed = link?.trim() ?? '';
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function normalizeWatchProviders(
+  raw: TmdbMovieDetailsPayload['watch/providers'],
+  region: string = TMDB_DEFAULT_REGION,
+): MovieWatchProviders {
+  const normalizedRegion = region.trim().toUpperCase() || TMDB_DEFAULT_REGION;
+  const entry = raw?.results?.[normalizedRegion];
+  if (!entry) {
+    return {
+      region: normalizedRegion,
+      link: null,
+      flatrate: [],
+      rent: [],
+      buy: [],
+    };
+  }
+
+  return {
+    region: normalizedRegion,
+    link: sanitizeAttributionLink(entry.link),
+    flatrate: normalizeProviderBucket(entry.flatrate),
+    rent: normalizeProviderBucket(entry.rent),
+    buy: normalizeProviderBucket(entry.buy),
+  };
+}
+
+export function normalizeMovieDetails(
+  raw: TmdbMovieDetailsPayload,
+  region: string = TMDB_DEFAULT_REGION,
+): MovieDetails {
   const releaseDate = raw.release_date && raw.release_date.trim().length > 0 ? raw.release_date : null;
   const posterPath = raw.poster_path ?? null;
   const director =
@@ -89,6 +164,18 @@ export function normalizeMovieDetails(raw: TmdbMovieDetailsPayload): MovieDetail
       character: member.character,
       profileUrl: buildTmdbImageUrl(member.profile_path, TMDB_PROFILE_SIZE),
     }));
+
+  const seenRecommendations = new Set<number>([raw.id]);
+  const recommendations: MovieSummary[] = (raw.recommendations?.results ?? [])
+    .filter((item) => {
+      if (seenRecommendations.has(item.id)) {
+        return false;
+      }
+      seenRecommendations.add(item.id);
+      return true;
+    })
+    .slice(0, TMDB_MAX_RECOMMENDATIONS)
+    .map(normalizeMovieSummary);
 
   return {
     id: raw.id,
@@ -111,5 +198,7 @@ export function normalizeMovieDetails(raw: TmdbMovieDetailsPayload): MovieDetail
     cast,
     trailerYoutubeKey: selectOfficialYoutubeTrailerKey(raw),
     imdbId: raw.imdb_id ?? null,
+    watchProviders: normalizeWatchProviders(raw['watch/providers'], region),
+    recommendations,
   };
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { TMDB_MAX_PAGE } from './config.js';
+import { TMDB_DEFAULT_REGION, TMDB_MAX_PAGE } from './config.js';
 
 export const discoverSortOptionSchema = z.enum([
   'popularity.desc',
@@ -18,7 +18,7 @@ export const movieListCategorySchema = z.enum([
 
 const pageSchema = z.number().int().min(1).max(TMDB_MAX_PAGE).default(1);
 const yearSchema = z.number().int().min(1888).max(2035);
-const regionSchema = z
+export const regionSchema = z
   .string()
   .trim()
   .regex(/^[A-Z]{2}$/, 'Region must be a 2-letter uppercase ISO code.')
@@ -53,6 +53,7 @@ export const searchMoviesInputSchema = z.object({
 
 export const getMovieDetailsInputSchema = z.object({
   movieId: z.number().int().positive(),
+  region: regionSchema.default(TMDB_DEFAULT_REGION),
 });
 
 // --- Upstream TMDB response schemas ---
@@ -108,6 +109,20 @@ const tmdbVideoSchema = z.object({
   official: z.boolean().optional(),
 });
 
+export const tmdbWatchProviderEntrySchema = z.object({
+  provider_id: z.number().int(),
+  provider_name: z.string(),
+  logo_path: z.string().nullable().optional(),
+  display_priority: z.number().int().optional(),
+});
+
+export const tmdbCountryWatchProvidersSchema = z.object({
+  link: z.string().nullable().optional(),
+  flatrate: z.array(tmdbWatchProviderEntrySchema).optional().default([]),
+  rent: z.array(tmdbWatchProviderEntrySchema).optional().default([]),
+  buy: z.array(tmdbWatchProviderEntrySchema).optional().default([]),
+});
+
 export const tmdbMovieDetailsPayloadSchema = z.object({
   id: z.number().int(),
   title: z.string().optional(),
@@ -133,6 +148,16 @@ export const tmdbMovieDetailsPayloadSchema = z.object({
   videos: z
     .object({
       results: z.array(tmdbVideoSchema).optional().default([]),
+    })
+    .optional(),
+  'watch/providers': z
+    .object({
+      results: z.record(z.string(), tmdbCountryWatchProvidersSchema).optional().default({}),
+    })
+    .optional(),
+  recommendations: z
+    .object({
+      results: z.array(tmdbMovieSummarySchema).optional().default([]),
     })
     .optional(),
 });

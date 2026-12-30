@@ -10,7 +10,24 @@ import {
 } from './api';
 import { isRetryableDiscoveryError } from './errors';
 import { deriveFeedMode, getNextMoviePageParam } from './pagination';
-import type { MovieFilters, MovieListCategory } from './types';
+import {
+  DEFAULT_DISCOVERY_REGION,
+  normalizeDiscoveryRegion,
+  type MovieFilters,
+  type MovieListCategory,
+} from './types';
+
+export const discoveryKeys = {
+  all: ['tmdb'] as const,
+  genres: () => ['tmdb', 'genres'] as const,
+  list: (category: MovieListCategory, page: number = 1) =>
+    ['tmdb', 'list', category, page] as const,
+  listGrid: (category: MovieListCategory | null) => ['tmdb', 'list-grid', category] as const,
+  details: (movieId: number | null, region: string = DEFAULT_DISCOVERY_REGION) =>
+    ['tmdb', 'details', movieId, normalizeDiscoveryRegion(region)] as const,
+  personalized: (genreIds: readonly number[]) =>
+    ['tmdb', 'personalized', [...genreIds].sort((a, b) => a - b)] as const,
+};
 
 function shouldRetry(failureCount: number, error: unknown): boolean {
   return failureCount < 2 && isRetryableDiscoveryError(error);
@@ -84,12 +101,38 @@ export function useMovieFeedQuery(debouncedQuery: string, filters: MovieFilters)
   };
 }
 
-export function useMovieDetailsQuery(movieId: number | null) {
+export function useMovieDetailsQuery(
+  movieId: number | null,
+  region: string = DEFAULT_DISCOVERY_REGION,
+) {
+  const normalizedRegion = normalizeDiscoveryRegion(region);
   return useQuery({
-    queryKey: ['tmdb', 'details', movieId],
-    queryFn: () => fetchMovieDetails(movieId!),
+    queryKey: discoveryKeys.details(movieId, normalizedRegion),
+    queryFn: () => fetchMovieDetails(movieId!, normalizedRegion),
     enabled: movieId !== null && Number.isInteger(movieId) && movieId > 0,
     staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    retry: shouldRetry,
+  });
+}
+
+export function usePersonalizedMoviesQuery(favoriteGenreIds: readonly number[]) {
+  const sortedGenres = [...new Set(favoriteGenreIds)].sort((a, b) => a - b).slice(0, 5);
+  return useQuery({
+    queryKey: discoveryKeys.personalized(sortedGenres),
+    queryFn: () =>
+      fetchDiscoverMovies(
+        {
+          genreIds: sortedGenres,
+          year: null,
+          minRating: 6.5,
+          sortBy: 'popularity.desc',
+        },
+        1,
+      ),
+    enabled: sortedGenres.length > 0,
+    staleTime: 15 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
     retry: shouldRetry,
   });
 }

@@ -9,8 +9,11 @@ import {
   type SubscriptionState,
 } from '@/features/rooms';
 
+type KeyedSubscriptionState<T> = SubscriptionState<T> & { key: string | null };
+
 export function useRoomMatches(roomId: string | null): SubscriptionState<RoomMatch[]> {
-  const [state, setState] = useState<SubscriptionState<RoomMatch[]>>({
+  const [state, setState] = useState<KeyedSubscriptionState<RoomMatch[]>>({
+    key: roomId,
     data: [],
     status: roomId ? 'loading' : 'empty',
     error: null,
@@ -18,61 +21,73 @@ export function useRoomMatches(roomId: string | null): SubscriptionState<RoomMat
 
   useEffect(() => {
     if (!roomId) {
-      setState({ data: [], status: 'empty', error: null });
       return;
     }
-    setState({ data: [], status: 'loading', error: null });
 
     return subscribeToRoomMatches(
       roomId,
       (matches) => {
         setState({
+          key: roomId,
           data: matches,
           status: matches.length > 0 ? 'success' : 'empty',
           error: null,
         });
       },
       (err) => {
-        setState({ data: [], status: 'error', error: getRoomErrorMessage(err) });
+        setState({ key: roomId, data: [], status: 'error', error: getRoomErrorMessage(err) });
       },
     );
   }, [roomId]);
 
-  return state;
+  if (!roomId) {
+    return { data: [], status: 'empty', error: null };
+  }
+  if (state.key !== roomId) {
+    return { data: [], status: 'loading', error: null };
+  }
+  return { data: state.data, status: state.status, error: state.error };
 }
 
 export function useRankedFallbackPicks(
   roomId: string | null,
   maxResults: number = 10,
 ): SubscriptionState<RoomMovie[]> {
-  const [state, setState] = useState<SubscriptionState<RoomMovie[]>>({
+  const subKey = roomId ? `${roomId}:${maxResults}` : null;
+  const [state, setState] = useState<KeyedSubscriptionState<RoomMovie[]>>({
+    key: subKey,
     data: [],
     status: roomId ? 'loading' : 'empty',
     error: null,
   });
 
   useEffect(() => {
-    if (!roomId) {
-      setState({ data: [], status: 'empty', error: null });
+    if (!roomId || !subKey) {
       return;
     }
-    setState({ data: [], status: 'loading', error: null });
 
     return subscribeToRankedFallbackMovies(
       roomId,
       maxResults,
       (movies) => {
         setState({
+          key: subKey,
           data: movies,
           status: movies.length > 0 ? 'success' : 'empty',
           error: null,
         });
       },
       (err) => {
-        setState({ data: [], status: 'error', error: getRoomErrorMessage(err) });
+        setState({ key: subKey, data: [], status: 'error', error: getRoomErrorMessage(err) });
       },
     );
-  }, [roomId, maxResults]);
+  }, [roomId, maxResults, subKey]);
 
-  return state;
+  if (!subKey) {
+    return { data: [], status: 'empty', error: null };
+  }
+  if (state.key !== subKey) {
+    return { data: [], status: 'loading', error: null };
+  }
+  return { data: state.data, status: state.status, error: state.error };
 }

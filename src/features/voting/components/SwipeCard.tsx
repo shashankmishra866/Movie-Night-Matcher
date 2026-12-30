@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Clapperboard, Info, Star } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
@@ -16,13 +16,20 @@ export interface SwipeCardProps {
 
 export function SwipeCard({ movie, onOpenDetails, cardHeight }: SwipeCardProps) {
   const imageUri = movie.posterUrl ?? movie.backdropUrl;
-  const [imageError, setImageError] = useState(false);
-  const [imageLoading, setImageLoading] = useState(Boolean(imageUri));
+  const cardKey = `${movie.id}:${imageUri ?? ''}`;
+  const [imageState, setImageState] = useState<{
+    key: string;
+    error: boolean;
+    loading: boolean;
+  }>({
+    key: cardKey,
+    error: false,
+    loading: Boolean(imageUri),
+  });
 
-  useEffect(() => {
-    setImageError(false);
-    setImageLoading(Boolean(imageUri));
-  }, [imageUri, movie.id]);
+  const isCurrent = imageState.key === cardKey;
+  const imageError = isCurrent ? imageState.error : false;
+  const imageLoading = isCurrent ? imageState.loading : Boolean(imageUri);
 
   const showImage = Boolean(imageUri) && !imageError;
 
@@ -37,11 +44,8 @@ export function SwipeCard({ movie, onOpenDetails, cardHeight }: SwipeCardProps) 
             contentFit="cover"
             transition={220}
             cachePolicy="memory-disk"
-            onLoadEnd={() => setImageLoading(false)}
-            onError={() => {
-              setImageLoading(false);
-              setImageError(true);
-            }}
+            onLoadEnd={() => setImageState({ key: cardKey, error: false, loading: false })}
+            onError={() => setImageState({ key: cardKey, error: true, loading: false })}
           />
         </>
       ) : (

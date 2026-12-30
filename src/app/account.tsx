@@ -1,5 +1,12 @@
-import { router } from 'expo-router';
-import { LogOut, ShieldAlert, ShieldCheck, Sparkles, UserRound } from 'lucide-react-native';
+import { router, type Href } from 'expo-router';
+import {
+  Bookmark,
+  LogOut,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  UserRound,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, Platform, StyleSheet, View } from 'react-native';
 
@@ -165,6 +172,14 @@ export default function AccountScreen() {
 
       <View style={styles.actions}>
         <Button
+          label="Open Profile & Preferences"
+          variant="secondary"
+          onPress={() => router.push('/profile' as Href)}
+          icon={<Bookmark size={18} color={colors.brand.amber} />}
+          testID="account-profile-button"
+        />
+
+        <Button
           label="Sign Out"
           variant={isGuest ? 'danger' : 'secondary'}
           loading={signingOut}
@@ -261,6 +276,7 @@ const styles = StyleSheet.create({
   },
   actions: {
     marginTop: spacing.xs,
+    gap: spacing.sm,
   },
   footerNote: {
     textAlign: 'center',

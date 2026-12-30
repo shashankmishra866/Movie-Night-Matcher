@@ -50,6 +50,7 @@ export const roomDeckFiltersSchema = z.object({
   genreIds: z.array(z.number().int().positive()).max(5).default([]),
   minRating: z.number().min(0).max(10).nullable().default(null),
   year: z.number().int().min(1888).max(2035).nullable().default(null),
+  excludeWatched: z.boolean().default(false),
 });
 
 export const roomTtlHoursSchema = z
@@ -76,6 +77,7 @@ export const createRoomFormSchema = z.object({
     genreIds: [],
     minRating: null,
     year: null,
+    excludeWatched: false,
   }),
   ttlHours: roomTtlHoursSchema,
   maxParticipants: z

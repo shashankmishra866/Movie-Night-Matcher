@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CloudOff, RefreshCw, Trophy } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ErrorBanner } from '@/components/feedback/ErrorBanner';
@@ -34,6 +34,16 @@ export default function RoomVoteScreen() {
   const [optimisticVotedIds, setOptimisticVotedIds] = useState<Set<number>>(new Set());
   const [loadingMore, setLoadingMore] = useState(false);
   const [deckError, setDeckError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const expiresAtMs = roomSub.data?.expiresAtMs;
+
+  useEffect(() => {
+    if (!expiresAtMs) return;
+    const remaining = expiresAtMs - Date.now();
+    if (remaining <= 0) return;
+    const timer = setTimeout(() => setNowMs(Date.now()), Math.min(remaining + 50, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [expiresAtMs]);
 
   const votedMovieIds = useMemo(() => {
     const ids = new Set<number>(optimisticVotedIds);
@@ -70,7 +80,7 @@ export default function RoomVoteScreen() {
   }
 
   const isReadOnly =
-    room.status === 'closed' || room.status === 'expired' || room.expiresAtMs <= Date.now();
+    room.status === 'closed' || room.status === 'expired' || room.expiresAtMs <= nowMs;
   const currentMovie = unvotedMovies[0] ?? null;
   const nextMovie = unvotedMovies[1] ?? null;
   const votedCount = moviesSub.data.length - unvotedMovies.length;

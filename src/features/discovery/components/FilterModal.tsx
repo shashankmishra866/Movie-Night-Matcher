@@ -1,5 +1,5 @@
 import { RotateCcw, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -46,12 +46,16 @@ export function FilterModal({
   onClose,
 }: FilterModalProps) {
   const [draft, setDraft] = useState<MovieFilters>(initialFilters);
+  const [prevVisible, setPrevVisible] = useState(visible);
+  const [prevInitialFilters, setPrevInitialFilters] = useState(initialFilters);
 
-  useEffect(() => {
+  if (visible !== prevVisible || initialFilters !== prevInitialFilters) {
+    setPrevVisible(visible);
+    setPrevInitialFilters(initialFilters);
     if (visible) {
       setDraft(initialFilters);
     }
-  }, [visible, initialFilters]);
+  }
 
   const toggleDraftGenre = (genreId: number) => {
     setDraft((prev) => {

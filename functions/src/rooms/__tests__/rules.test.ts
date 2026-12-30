@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 
-const rulesPath = resolve(process.cwd(), '..', 'firestore.rules');
+const rulesPath = resolve(__dirname, '../../../../firestore.rules');
 const rulesText = readFileSync(rulesPath, 'utf8');
 
 describe('firestore.rules security invariants', () => {
@@ -26,6 +26,22 @@ describe('firestore.rules security invariants', () => {
     assert.match(
       rulesText,
       /match \/votes\/\{voteId\}\s*\{\s*allow read:\s*if isRoomMember\(roomId\)\s*&&\s*resource\.data\.uid\s*==\s*request\.auth\.uid;/,
+    );
+  });
+
+  it('restricts user profile, watchlist, and watched history reads to the owner only', () => {
+    assert.match(rulesText, /function isOwner\(uid\)\s*\{\s*return isSignedIn\(\)\s*&&\s*request\.auth\.uid\s*==\s*uid;\s*\}/);
+    assert.match(
+      rulesText,
+      /match \/users\/\{uid\}\s*\{\s*allow read:\s*if isOwner\(uid\);\s*allow write:\s*if false;/,
+    );
+    assert.match(
+      rulesText,
+      /match \/watchlist\/\{movieId\}\s*\{\s*allow read:\s*if isOwner\(uid\);\s*allow write:\s*if false;/,
+    );
+    assert.match(
+      rulesText,
+      /match \/watched\/\{movieId\}\s*\{\s*allow read:\s*if isOwner\(uid\);\s*allow write:\s*if false;/,
     );
   });
 });

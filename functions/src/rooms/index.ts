@@ -137,6 +137,40 @@ async function recomputeAllRoomMatchesInTransaction(options: {
   return matchCount;
 }
 
+const EMPTY_MOVIE_ID_SET: ReadonlySet<number> = new Set<number>();
+
+/**
+ * Loads only document IDs from `users/{hostUid}/watched` via empty field projection
+ * (`select()`) when `excludeWatched` is enabled. Performs zero Firestore reads when disabled.
+ */
+export async function loadHostWatchedMovieIds(
+  excludeWatched: boolean,
+  fetchIds: () => Promise<ReadonlyArray<{ id: string }>>,
+): Promise<ReadonlySet<number>> {
+  if (!excludeWatched) {
+    return EMPTY_MOVIE_ID_SET;
+  }
+
+  const docs = await fetchIds();
+  if (docs.length === 0) {
+    return EMPTY_MOVIE_ID_SET;
+  }
+
+  const ids = new Set<number>();
+  for (const doc of docs) {
+    const movieId = Number.parseInt(doc.id, 10);
+    if (Number.isInteger(movieId) && movieId > 0) {
+      ids.add(movieId);
+    }
+  }
+  return ids;
+}
+
+async function fetchWatchedDocs(db: Firestore, hostUid: string): Promise<ReadonlyArray<{ id: string }>> {
+  const snap = await db.collection('users').doc(hostUid).collection('watched').select().get();
+  return snap.docs;
+}
+
 export const createRoom = onCall(TMDB_CALLABLE_OPTIONS, async (request) => {
   const user = requireAuth(request);
   const input = parseInput(createRoomInputSchema, request.data);
@@ -149,11 +183,18 @@ export const createRoom = onCall(TMDB_CALLABLE_OPTIONS, async (request) => {
     );
   }
 
+  const db = getAdminDb();
+  const excludedMovieIds = await loadHostWatchedMovieIds(
+    input.deckFilters.excludeWatched,
+    () => fetchWatchedDocs(db, user.uid),
+  );
+
   const seeded = await fetchRoomDeckPage({
     filters: input.deckFilters,
     page: 1,
     useFixtures: mode.useFixtures,
     token: mode.token,
+    excludedMovieIds,
   });
 
   if (seeded.movies.length === 0) {
@@ -163,7 +204,6 @@ export const createRoom = onCall(TMDB_CALLABLE_OPTIONS, async (request) => {
     );
   }
 
-  const db = getAdminDb();
   const roomRef = db.collection('rooms').doc();
   const nowMs = Date.now();
   const now = Timestamp.fromMillis(nowMs);
@@ -499,11 +539,17 @@ export const loadMoreRoomMovies = onCall(TMDB_CALLABLE_OPTIONS, async (request) 
   }
 
   const targetPage = preRoom.deckMeta.currentTmdbPage + 1;
+  const excludeWatched = preRoom.deckFilters.excludeWatched === true;
+  const excludedMovieIds = await loadHostWatchedMovieIds(
+    excludeWatched,
+    () => fetchWatchedDocs(db, preRoom.hostUid),
+  );
   const seeded = await fetchRoomDeckPage({
     filters: preRoom.deckFilters,
     page: targetPage,
     useFixtures: mode.useFixtures,
     token: mode.token,
+    excludedMovieIds,
   });
 
   // Transaction lock prevents duplicate deck appends when two members paginate simultaneously.

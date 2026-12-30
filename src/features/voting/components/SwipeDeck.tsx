@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Heart, Info, X } from 'lucide-react-native';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -39,17 +39,17 @@ export function SwipeDeck({
   const { width, height } = useWindowDimensions();
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
-  const isAnimatingRef = useRef(false);
+  const isAnimating = useSharedValue(false);
 
   const cardHeight = Math.min(Math.max(height * 0.56, 380), 540);
   const maxCardWidth = Math.min(width - spacing.xl * 2, 420);
 
   // Reset shared values whenever a new movie enters the front of the deck.
   useEffect(() => {
-    translateX.value = 0;
-    translateY.value = 0;
-    isAnimatingRef.current = false;
-  }, [currentMovie.id, translateX, translateY]);
+    translateX.set(0);
+    translateY.set(0);
+    isAnimating.set(false);
+  }, [currentMovie.id, isAnimating, translateX, translateY]);
 
   const emitVote = useCallback(
     (decision: VoteDecision) => {
@@ -60,24 +60,26 @@ export function SwipeDeck({
             : Haptics.ImpactFeedbackStyle.Light,
         );
       }
-      isAnimatingRef.current = false;
+      isAnimating.set(false);
       onVote(currentMovie, decision);
     },
-    [currentMovie, onVote],
+    [currentMovie, isAnimating, onVote],
   );
 
   const triggerVote = useCallback(
     (decision: VoteDecision) => {
-      if (disabled || isAnimatingRef.current) return;
-      isAnimatingRef.current = true;
+      if (disabled || isAnimating.get()) return;
+      isAnimating.set(true);
       const targetX = decision === 'like' ? FLY_OUT_DISTANCE : -FLY_OUT_DISTANCE;
-      translateX.value = withTiming(targetX, { duration: 220 }, (finished) => {
-        if (finished) {
-          scheduleOnRN(emitVote, decision);
-        }
-      });
+      translateX.set(
+        withTiming(targetX, { duration: 220 }, (finished) => {
+          if (finished) {
+            scheduleOnRN(emitVote, decision);
+          }
+        }),
+      );
     },
-    [disabled, emitVote, translateX],
+    [disabled, emitVote, isAnimating, translateX],
   );
 
   // Desktop Web keyboard shortcuts: ArrowLeft = Pass, ArrowRight = Like.
@@ -100,30 +102,38 @@ export function SwipeDeck({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [disabled, triggerVote]);
 
-  const panGesture = Gesture.Pan()
-    .enabled(!disabled)
-    .onUpdate((event) => {
-      translateX.value = event.translationX;
-      translateY.value = event.translationY * 0.25;
-    })
-    .onEnd((event) => {
-      if (event.translationX > SWIPE_THRESHOLD) {
-        translateX.value = withTiming(FLY_OUT_DISTANCE, { duration: 200 }, (finished) => {
-          if (finished) {
-            scheduleOnRN(emitVote, 'like');
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(!disabled)
+        .onUpdate((event) => {
+          translateX.set(event.translationX);
+          translateY.set(event.translationY * 0.25);
+        })
+        .onEnd((event) => {
+          if (event.translationX > SWIPE_THRESHOLD) {
+            translateX.set(
+              withTiming(FLY_OUT_DISTANCE, { duration: 200 }, (finished) => {
+                if (finished) {
+                  scheduleOnRN(emitVote, 'like');
+                }
+              }),
+            );
+          } else if (event.translationX < -SWIPE_THRESHOLD) {
+            translateX.set(
+              withTiming(-FLY_OUT_DISTANCE, { duration: 200 }, (finished) => {
+                if (finished) {
+                  scheduleOnRN(emitVote, 'pass');
+                }
+              }),
+            );
+          } else {
+            translateX.set(withSpring(0, { damping: 16, stiffness: 180 }));
+            translateY.set(withSpring(0, { damping: 16, stiffness: 180 }));
           }
-        });
-      } else if (event.translationX < -SWIPE_THRESHOLD) {
-        translateX.value = withTiming(-FLY_OUT_DISTANCE, { duration: 200 }, (finished) => {
-          if (finished) {
-            scheduleOnRN(emitVote, 'pass');
-          }
-        });
-      } else {
-        translateX.value = withSpring(0, { damping: 16, stiffness: 180 });
-        translateY.value = withSpring(0, { damping: 16, stiffness: 180 });
-      }
-    });
+        }),
+    [disabled, emitVote, translateX, translateY],
+  );
 
   const frontCardStyle = useAnimatedStyle(() => {
     const rotate = interpolate(translateX.value, [-240, 0, 240], [-11, 0, 11]);

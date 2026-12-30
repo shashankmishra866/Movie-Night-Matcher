@@ -1,6 +1,14 @@
 import { Image } from 'expo-image';
-import { Clapperboard, Star, ThumbsDown, ThumbsUp, Trophy } from 'lucide-react-native';
-import { useState } from 'react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  Clapperboard,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
+  Trophy,
+} from 'lucide-react-native';
+import { memo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
@@ -19,6 +27,9 @@ export interface MatchCardProps {
   badgeLabel: string;
   isConfirmedMatch: boolean;
   rank?: number;
+  inWatchlist?: boolean;
+  watchlistBusy?: boolean;
+  onToggleWatchlist?: (movieId: number) => void;
   onPress: (movieId: number) => void;
 }
 
@@ -26,7 +37,7 @@ export interface MatchCardProps {
  * Displays aggregate group match or ranked fallback results.
  * Never displays individual voter UIDs or secret ballots.
  */
-export function MatchCard({
+export const MatchCard = memo(function MatchCard({
   movieId,
   title,
   posterUrl,
@@ -39,6 +50,9 @@ export function MatchCard({
   badgeLabel,
   isConfirmedMatch,
   rank,
+  inWatchlist = false,
+  watchlistBusy = false,
+  onToggleWatchlist,
   onPress,
 }: MatchCardProps) {
   const [imageError, setImageError] = useState(false);
@@ -97,14 +111,44 @@ export function MatchCard({
             </Text>
           </View>
 
-          {voteAverage > 0 ? (
-            <View style={styles.ratingRow}>
-              <Star size={12} color={colors.brand.amber} fill={colors.brand.amber} />
-              <Text variant="caption" tone="amber" style={styles.ratingText}>
-                {voteAverage.toFixed(1)}
-              </Text>
-            </View>
-          ) : null}
+          <View style={styles.topRight}>
+            {voteAverage > 0 ? (
+              <View style={styles.ratingRow}>
+                <Star size={12} color={colors.brand.amber} fill={colors.brand.amber} />
+                <Text variant="caption" tone="amber" style={styles.ratingText}>
+                  {voteAverage.toFixed(1)}
+                </Text>
+              </View>
+            ) : null}
+
+            {onToggleWatchlist ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  inWatchlist ? `Remove ${title} from watchlist` : `Save ${title} to watchlist`
+                }
+                disabled={watchlistBusy}
+                hitSlop={6}
+                onPress={(event) => {
+                  event.stopPropagation?.();
+                  onToggleWatchlist(movieId);
+                }}
+                style={({ pressed }) => [
+                  styles.bookmarkBtn,
+                  inWatchlist && styles.bookmarkBtnActive,
+                  pressed && styles.pressed,
+                  watchlistBusy && styles.disabled,
+                ]}
+                testID={`match-watchlist-${movieId}`}
+              >
+                {inWatchlist ? (
+                  <BookmarkCheck size={14} color={colors.brand.amber} />
+                ) : (
+                  <Bookmark size={14} color={colors.text.secondary} />
+                )}
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
         <Text variant="heading" numberOfLines={2} style={styles.title}>
@@ -148,7 +192,7 @@ export function MatchCard({
       </View>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {
@@ -228,6 +272,28 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.5,
+  },
+  topRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  bookmarkBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: radii.pill,
+    backgroundColor: colors.background.elevated,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bookmarkBtnActive: {
+    backgroundColor: colors.brand.amberSoft,
+    borderColor: colors.brand.amberBorder,
+  },
+  disabled: {
+    opacity: 0.45,
   },
   ratingRow: {
     flexDirection: 'row',
