@@ -4,7 +4,7 @@
   "private": true,
   "description": "Cloud Functions v2 backend for Movie Night Matcher (TMDB proxy and server-authoritative group matching).",
   "engines": {
-    "node": "22"
+    "node": "24.x"
   },
   "main": "lib/index.js",
   "scripts": {
