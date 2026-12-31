@@ -699,7 +699,7 @@ export function getFixtureDiscoverMovies(input: DiscoverMoviesInput): PaginatedM
 
   if (input.genreIds && input.genreIds.length > 0) {
     filtered = filtered.filter((movie) =>
-      input.genreIds!.every((genreId) => movie.genreIds.includes(genreId)),
+      input.genreIds!.some((genreId) => movie.genreIds.includes(genreId)),
     );
   }
   if (input.year !== undefined) {

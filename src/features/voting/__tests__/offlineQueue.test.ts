@@ -2,10 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import {
+  computeRetryDelayMs,
   enqueuePendingVote,
   flushPendingVotes,
+  getMaxRetryAttempts,
   loadPendingVotes,
   PENDING_VOTES_STORAGE_KEY,
+  RETRY_BACKOFF_BASE_MS,
+  RETRY_BACKOFF_MAX_MS,
   upsertPendingVote,
 } from '@/features/voting/offlineQueue';
 
@@ -158,5 +162,122 @@ describe('offline pending vote queue', () => {
     const persisted = await loadPendingVotes();
     expect(persisted).toHaveLength(1);
     expect(persisted[0]?.movieId).toBe(101);
+  });
+
+  it('computes capped exponential retry backoff delays safely', () => {
+    expect(computeRetryDelayMs(0)).toBe(RETRY_BACKOFF_BASE_MS);
+    expect(computeRetryDelayMs(1)).toBe(2_000);
+    expect(computeRetryDelayMs(2)).toBe(4_000);
+    expect(computeRetryDelayMs(3)).toBe(8_000);
+    expect(computeRetryDelayMs(4)).toBe(16_000);
+    expect(computeRetryDelayMs(10)).toBe(RETRY_BACKOFF_MAX_MS);
+    expect(
+      getMaxRetryAttempts(
+        [
+          {
+            key: 'r1:u1:1',
+            roomId: 'r1',
+            uid: 'u1',
+            movieId: 1,
+            decision: 'like',
+            clientVoteId: 'c1',
+            createdAtMs: 1,
+            attempts: 2,
+            lastError: null,
+          },
+          {
+            key: 'r1:u2:2',
+            roomId: 'r1',
+            uid: 'u2',
+            movieId: 2,
+            decision: 'pass',
+            clientVoteId: 'c2',
+            createdAtMs: 2,
+            attempts: 9,
+            lastError: null,
+          },
+        ],
+        'u1',
+      ),
+    ).toBe(2);
+  });
+
+  it('prevents concurrent flushes for the same user and recovers cleanly on retry', async () => {
+    await enqueuePendingVote({
+      roomId: 'r1',
+      uid: 'u1',
+      movieId: 301,
+      decision: 'like',
+      clientVoteId: 'c-301',
+    });
+
+    let resolveFirst!: () => void;
+    let submitCalls = 0;
+    const firstSubmitStarted = new Promise<void>((resolve) => {
+      resolveFirst = resolve;
+    });
+    let releaseSubmit!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseSubmit = resolve;
+    });
+
+    const firstFlush = flushPendingVotes({
+      uid: 'u1',
+      isOnline: true,
+      submit: async (params) => {
+        submitCalls += 1;
+        resolveFirst();
+        await gate;
+        throw { code: 'functions/unavailable', message: params.clientVoteId };
+      },
+    });
+
+    await firstSubmitStarted;
+    // Overlapping flush while first is in-flight must be skipped cleanly.
+    const overlappingFlush = await flushPendingVotes({
+      uid: 'u1',
+      isOnline: true,
+      submit: async () => {
+        submitCalls += 1;
+        return {
+          movieId: 301,
+          decision: 'like',
+          duplicate: false,
+          matchCreated: false,
+          match: null,
+          roomStatus: 'voting',
+        };
+      },
+    });
+
+    expect(overlappingFlush.syncedCount).toBe(0);
+    expect(submitCalls).toBe(1);
+
+    releaseSubmit();
+    const failedResult = await firstFlush;
+    expect(failedResult.syncedCount).toBe(0);
+    expect(failedResult.remaining).toHaveLength(1);
+    expect(failedResult.remaining[0]?.attempts).toBe(1);
+
+    // Subsequent retry succeeds and clears the persisted queue.
+    const recovered = await flushPendingVotes({
+      uid: 'u1',
+      isOnline: true,
+      submit: async (params) => {
+        submitCalls += 1;
+        return {
+          movieId: params.movieId,
+          decision: params.decision,
+          duplicate: false,
+          matchCreated: false,
+          match: null,
+          roomStatus: 'voting',
+        };
+      },
+    });
+    expect(submitCalls).toBe(2);
+    expect(recovered.syncedCount).toBe(1);
+    expect(recovered.remaining).toHaveLength(0);
+    expect(await loadPendingVotes()).toHaveLength(0);
   });
 });

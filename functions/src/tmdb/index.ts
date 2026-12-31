@@ -190,6 +190,14 @@ export const tmdbGetTrendingMovies = onCall(
   },
 );
 
+export function buildDiscoverWithGenresParam(genreIds?: readonly number[]): string | undefined {
+  if (!genreIds || genreIds.length === 0) {
+    return undefined;
+  }
+  // Use pipe-separated OR semantics so 2-5 selected genres match ANY selected genre.
+  return [...new Set(genreIds)].sort((a, b) => a - b).join('|');
+}
+
 export const tmdbDiscoverMovies = onCall(
   CALLABLE_OPTIONS,
   async (request): Promise<PaginatedMovies> => {
@@ -202,7 +210,7 @@ export const tmdbDiscoverMovies = onCall(
       return getFixtureDiscoverMovies(input);
     }
 
-    const sortedGenres = input.genreIds ? [...input.genreIds].sort((a, b) => a - b).join(',') : '';
+    const withGenres = buildDiscoverWithGenresParam(input.genreIds);
     const effectiveRegion = input.region ?? TMDB_DEFAULT_REGION;
     const cacheKey = buildDiscoverCacheKey({ ...input, region: effectiveRegion });
     const cached = tmdbCache.get(cacheKey) as PaginatedMovies | undefined;
@@ -218,7 +226,7 @@ export const tmdbDiscoverMovies = onCall(
         include_adult: false,
         include_video: false,
         sort_by: input.sortBy,
-        with_genres: sortedGenres || undefined,
+        with_genres: withGenres,
         primary_release_year: input.year,
         'vote_average.gte': input.minRating,
         'vote_count.gte': input.sortBy === 'vote_average.desc' ? 200 : 20,

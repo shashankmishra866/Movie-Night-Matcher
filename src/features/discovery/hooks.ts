@@ -64,7 +64,11 @@ export function useInfiniteMovieListQuery(category: MovieListCategory | null) {
   });
 }
 
-export function useMovieFeedQuery(debouncedQuery: string, filters: MovieFilters) {
+export function useMovieFeedQuery(
+  debouncedQuery: string,
+  filters: MovieFilters,
+  enabled: boolean = true,
+) {
   const trimmedQuery = debouncedQuery.trim();
   const mode = deriveFeedMode(trimmedQuery, filters);
   const sortedGenres = [...filters.genreIds].sort((a, b) => a - b);
@@ -81,6 +85,7 @@ export function useMovieFeedQuery(debouncedQuery: string, filters: MovieFilters)
       mode === 'discover' ? filters.sortBy : null,
     ],
     initialPageParam: 1,
+    enabled,
     queryFn: ({ pageParam }) => {
       if (mode === 'search') {
         return fetchSearchMovies(trimmedQuery, pageParam, filters.year);

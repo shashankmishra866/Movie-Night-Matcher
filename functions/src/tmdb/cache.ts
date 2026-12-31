@@ -80,7 +80,9 @@ export function buildMovieListCacheKey(
 }
 
 export function buildDiscoverCacheKey(input: DiscoverMoviesInput): string {
-  const sortedGenres = input.genreIds ? [...input.genreIds].sort((a, b) => a - b).join(',') : '';
+  const sortedGenres = input.genreIds
+    ? [...new Set(input.genreIds)].sort((a, b) => a - b).join('|')
+    : '';
   return `discover:${input.page}:${sortedGenres}:${input.year ?? ''}:${input.minRating ?? ''}:${input.sortBy}:${input.region ?? TMDB_DEFAULT_REGION}`;
 }
 

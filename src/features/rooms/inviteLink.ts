@@ -56,3 +56,25 @@ export function resolveInviteAction(options: {
   }
   return options.isAuthenticated ? { type: 'navigate', code } : { type: 'store_pending', code };
 }
+
+/**
+ * Returns true when Expo Router has already opened `/rooms/join` for the exact
+ * same invite code so initial-URL handling does not push a duplicate screen.
+ */
+export function shouldSkipDuplicateJoinNavigation(options: {
+  currentPathname: string;
+  currentCodeParam?: string | string[] | null;
+  targetCode: string;
+}): boolean {
+  const normalizedPath = options.currentPathname.replace(/\/+$/, '');
+  if (normalizedPath !== '/rooms/join') {
+    return false;
+  }
+  const rawParam = Array.isArray(options.currentCodeParam)
+    ? options.currentCodeParam[0]
+    : options.currentCodeParam;
+  if (!rawParam) {
+    return false;
+  }
+  return normalizeRoomCode(rawParam) === normalizeRoomCode(options.targetCode);
+}

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
-import { router, Stack, ThemeProvider } from 'expo-router';
+import { router, Stack, ThemeProvider, useGlobalSearchParams, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
@@ -10,7 +10,11 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LoadingScreen } from '@/components/feedback/LoadingScreen';
 import { AuthProvider, useAuthStore } from '@/features/auth';
 import { clearProfileCache } from '@/features/profile';
-import { resolveInviteAction, useRoomsStore } from '@/features/rooms';
+import {
+  resolveInviteAction,
+  shouldSkipDuplicateJoinNavigation,
+  useRoomsStore,
+} from '@/features/rooms';
 import { queryClient } from '@/lib/query-client';
 import { cinemaNavigationTheme, colors } from '@/theme';
 
@@ -24,9 +28,18 @@ function RootNavigator() {
   const clearPendingInviteCode = useRoomsStore((state) => state.clearPendingInviteCode);
 
   const isAuthenticated = status === 'authenticated';
+  const pathname = usePathname();
+  const globalParams = useGlobalSearchParams<{ code?: string | string[] }>();
+  const pathnameRef = useRef(pathname);
+  const codeParamRef = useRef(globalParams.code);
   const previousUidRef = useRef<string | null>(uid);
   const lastHandledUrlRef = useRef<string | null>(null);
   const resumedCodeRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+    codeParamRef.current = globalParams.code;
+  }, [globalParams.code, pathname]);
 
   useEffect(() => {
     if (status !== 'initializing') {
@@ -68,6 +81,15 @@ function RootNavigator() {
         return;
       }
       clearPendingInviteCode();
+      if (
+        shouldSkipDuplicateJoinNavigation({
+          currentPathname: pathnameRef.current,
+          currentCodeParam: codeParamRef.current,
+          targetCode: action.code,
+        })
+      ) {
+        return;
+      }
       router.push({ pathname: '/rooms/join', params: { code: action.code } });
     };
 
@@ -90,6 +112,15 @@ function RootNavigator() {
     }
     resumedCodeRef.current = pendingInviteCode;
     clearPendingInviteCode();
+    if (
+      shouldSkipDuplicateJoinNavigation({
+        currentPathname: pathnameRef.current,
+        currentCodeParam: codeParamRef.current,
+        targetCode: pendingInviteCode,
+      })
+    ) {
+      return;
+    }
     router.push({ pathname: '/rooms/join', params: { code: pendingInviteCode } });
   }, [clearPendingInviteCode, isAuthenticated, pendingInviteCode]);
 

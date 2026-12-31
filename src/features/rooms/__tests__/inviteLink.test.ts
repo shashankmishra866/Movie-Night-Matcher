@@ -1,6 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { parseInviteCodeFromUrl, resolveInviteAction } from '@/features/rooms/inviteLink';
+import {
+  parseInviteCodeFromUrl,
+  resolveInviteAction,
+  shouldSkipDuplicateJoinNavigation,
+} from '@/features/rooms/inviteLink';
 
 describe('invitation deep-link parser & handoff', () => {
   it('parses valid invite codes from custom scheme, https, and relative links', () => {
@@ -40,5 +44,43 @@ describe('invitation deep-link parser & handoff', () => {
         isAuthenticated: false,
       }),
     ).toEqual({ type: 'ignore' });
+  });
+
+  it('skips duplicate navigation when already on /rooms/join with the same code', () => {
+    expect(
+      shouldSkipDuplicateJoinNavigation({
+        currentPathname: '/rooms/join',
+        currentCodeParam: 'k7m-4px',
+        targetCode: 'K7M4PX',
+      }),
+    ).toBe(true);
+    expect(
+      shouldSkipDuplicateJoinNavigation({
+        currentPathname: '/rooms/join/',
+        currentCodeParam: ['K7M4PX'],
+        targetCode: 'K7M4PX',
+      }),
+    ).toBe(true);
+    expect(
+      shouldSkipDuplicateJoinNavigation({
+        currentPathname: '/rooms/join',
+        currentCodeParam: 'ABC23D',
+        targetCode: 'K7M4PX',
+      }),
+    ).toBe(false);
+    expect(
+      shouldSkipDuplicateJoinNavigation({
+        currentPathname: '/',
+        currentCodeParam: 'K7M4PX',
+        targetCode: 'K7M4PX',
+      }),
+    ).toBe(false);
+    expect(
+      shouldSkipDuplicateJoinNavigation({
+        currentPathname: '/rooms/join',
+        currentCodeParam: undefined,
+        targetCode: 'K7M4PX',
+      }),
+    ).toBe(false);
   });
 });

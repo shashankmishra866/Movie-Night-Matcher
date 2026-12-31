@@ -6,8 +6,10 @@ import type { VoteDecision } from '@/features/rooms/types';
 import { useNetworkStatus } from '@/utils';
 
 import {
+  computeRetryDelayMs,
   enqueuePendingVote,
   flushPendingVotes,
+  getMaxRetryAttempts,
   getPendingVotesForRoom,
   loadPendingVotes,
   makeClientVoteId,
@@ -20,6 +22,17 @@ export function useVoteSync(roomId: string | null) {
   const network = useNetworkStatus();
   const isOnline = network.isConnected !== false;
   const flushingRef = useRef(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wasOfflineRef = useRef(!isOnline);
+  const initialFlushAttemptedRef = useRef(false);
+  const flushRef = useRef<() => Promise<void>>(async () => {});
+
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
 
   const pendingVotes = useVotingStore((state) => state.pendingVotes);
   const hydrated = useVotingStore((state) => state.hydrated);
@@ -49,6 +62,7 @@ export function useVoteSync(roomId: string | null) {
     if (!uid || flushingRef.current) {
       return;
     }
+    clearRetryTimer();
     if (!isOnline) {
       setSyncStatus('offline');
       return;
@@ -75,6 +89,16 @@ export function useVoteSync(roomId: string | null) {
       if (result.lastError) {
         setLastError(result.lastError);
         setSyncStatus('error');
+
+        const remainingForUser = result.remaining.filter((entry) => entry.uid === uid);
+        if (remainingForUser.length > 0) {
+          const maxAttempts = getMaxRetryAttempts(remainingForUser, uid);
+          const delayMs = computeRetryDelayMs(maxAttempts);
+          retryTimerRef.current = setTimeout(() => {
+            retryTimerRef.current = null;
+            void flushRef.current();
+          }, delayMs);
+        }
       } else {
         setSyncStatus('idle');
       }
@@ -83,6 +107,7 @@ export function useVoteSync(roomId: string | null) {
     }
   }, [
     addDroppedNotices,
+    clearRetryTimer,
     isOnline,
     setCelebratedMatch,
     setLastError,
@@ -91,22 +116,41 @@ export function useVoteSync(roomId: string | null) {
     uid,
   ]);
 
-  // Automatically flush queued votes when connectivity returns.
+  useEffect(() => {
+    flushRef.current = flushNow;
+  }, [flushNow]);
+
+  useEffect(() => {
+    return () => {
+      clearRetryTimer();
+    };
+  }, [clearRetryTimer]);
+
+  // Flush only on initial hydration (once) or offline -> online reconnect.
+  // Intentionally excludes `syncStatus` so transient failures never trigger tight retry loops.
   const myPendingCount = uid ? pendingVotes.filter((entry) => entry.uid === uid).length : 0;
   useEffect(() => {
-    if (!uid || !hydrated) return;
+    if (!uid || !hydrated) {
+      return;
+    }
 
     if (!isOnline) {
+      wasOfflineRef.current = true;
+      clearRetryTimer();
       setSyncStatus('offline');
       return;
     }
 
-    if (myPendingCount > 0 && !flushingRef.current) {
+    const reconnected = wasOfflineRef.current;
+    wasOfflineRef.current = false;
+
+    if (myPendingCount > 0 && (reconnected || !initialFlushAttemptedRef.current)) {
+      initialFlushAttemptedRef.current = true;
       void flushNow();
-    } else if (syncStatus === 'offline') {
+    } else if (reconnected && myPendingCount === 0) {
       setSyncStatus('idle');
     }
-  }, [flushNow, hydrated, isOnline, myPendingCount, setSyncStatus, syncStatus, uid]);
+  }, [clearRetryTimer, flushNow, hydrated, isOnline, myPendingCount, setSyncStatus, uid]);
 
   const submitVote = useCallback(
     async (params: {

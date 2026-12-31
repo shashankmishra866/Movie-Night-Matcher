@@ -18,6 +18,7 @@ import {
   getFixtureSearchMovies,
   getFixtureTrendingMovies,
 } from '../fixtures.js';
+import { buildDiscoverWithGenresParam } from '../index.js';
 import {
   normalizeMovieDetails,
   normalizeMovieSummary,
@@ -129,6 +130,15 @@ describe('tmdb cache', () => {
     assert.equal(
       buildDiscoverCacheKey({ page: 1, sortBy: 'popularity.desc', region: 'US' }).endsWith(':US'),
       true,
+    );
+    assert.equal(
+      buildDiscoverCacheKey({ page: 1, sortBy: 'popularity.desc', genreIds: [878, 28, 878] }),
+      buildDiscoverCacheKey({ page: 1, sortBy: 'popularity.desc', genreIds: [28, 878] }),
+    );
+    assert.ok(
+      buildDiscoverCacheKey({ page: 1, sortBy: 'popularity.desc', genreIds: [878, 28] }).includes(
+        ':28|878:',
+      ),
     );
     assert.equal(buildSearchCacheKey({ query: 'Dune', page: 1 }).endsWith(':IN'), true);
     assert.equal(buildSearchCacheKey({ query: 'Dune', page: 1, region: 'US' }).endsWith(':US'), true);
@@ -434,5 +444,44 @@ describe('tmdb rate limiter & fixtures', () => {
 
     const popular = getFixtureMovieList('popular', 1);
     assert.equal(popular.results.length, 6);
+  });
+
+  it('uses pipe-separated OR semantics for multi-genre discover and matches fixture parity', () => {
+    assert.equal(buildDiscoverWithGenresParam(undefined), undefined);
+    assert.equal(buildDiscoverWithGenresParam([]), undefined);
+    assert.equal(buildDiscoverWithGenresParam([28]), '28');
+    assert.equal(buildDiscoverWithGenresParam([878, 28, 12, 878, 35]), '12|28|35|878');
+
+    // Empty genreIds returns full fixture catalog (paginated).
+    const emptyGenres = getFixtureDiscoverMovies({
+      page: 1,
+      genreIds: [],
+      sortBy: 'popularity.desc',
+    });
+    assert.equal(emptyGenres.totalResults, 12);
+
+    // Single genre preserved.
+    const sciFiOnly = getFixtureDiscoverMovies({
+      page: 1,
+      genreIds: [878],
+      sortBy: 'popularity.desc',
+    });
+    assert.ok(sciFiOnly.results.length > 0);
+    assert.ok(sciFiOnly.results.every((movie) => movie.genreIds.includes(878)));
+
+    // Multiple genres use OR semantics (Sci-Fi OR Horror; no fixture has both).
+    const multiGenre = getFixtureDiscoverMovies({
+      page: 1,
+      genreIds: [878, 27],
+      sortBy: 'popularity.desc',
+    });
+    assert.ok(multiGenre.totalResults >= 3);
+    assert.ok(
+      multiGenre.results.every(
+        (movie) => movie.genreIds.includes(878) || movie.genreIds.includes(27),
+      ),
+    );
+    assert.ok(multiGenre.results.some((movie) => movie.genreIds.includes(878)));
+    assert.ok(multiGenre.results.some((movie) => movie.genreIds.includes(27)));
   });
 });

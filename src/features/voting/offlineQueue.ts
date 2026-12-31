@@ -1,15 +1,30 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import {
-  getRoomErrorMessage,
-  isRetryableRoomError,
-  isTerminalVoteError,
-} from '@/features/rooms/errors';
+import { getRoomErrorMessage, isTerminalVoteError } from '@/features/rooms/errors';
 import type { CastVoteResponse, RoomMatch, VoteDecision } from '@/features/rooms/types';
 
 import type { DroppedVoteNotice, FlushPendingVotesResult, PendingVote } from './types';
 
 export const PENDING_VOTES_STORAGE_KEY = '@mnm/pending-votes-v1';
+export const RETRY_BACKOFF_BASE_MS = 2_000;
+export const RETRY_BACKOFF_MAX_MS = 60_000;
+
+const activeFlushesByUid = new Set<string>();
+
+export function computeRetryDelayMs(attempts: number): number {
+  const safeAttempts = Math.max(1, Math.floor(attempts));
+  return Math.min(RETRY_BACKOFF_BASE_MS * 2 ** (safeAttempts - 1), RETRY_BACKOFF_MAX_MS);
+}
+
+export function getMaxRetryAttempts(votes: readonly PendingVote[], uid: string): number {
+  let max = 0;
+  for (const entry of votes) {
+    if (entry.uid === uid && entry.attempts > max) {
+      max = entry.attempts;
+    }
+  }
+  return max;
+}
 
 export function makePendingVoteKey(roomId: string, uid: string, movieId: number): string {
   return `${roomId}:${uid}:${movieId}`;
@@ -148,7 +163,7 @@ export async function flushPendingVotes(options: {
   const { uid, isOnline, submit } = options;
   const allVotes = await loadPendingVotes();
 
-  if (!isOnline) {
+  if (!isOnline || activeFlushesByUid.has(uid)) {
     return {
       syncedCount: 0,
       dropped: [],
@@ -158,53 +173,52 @@ export async function flushPendingVotes(options: {
     };
   }
 
+  activeFlushesByUid.add(uid);
   let syncedCount = 0;
   let latestMatch: RoomMatch | null = null;
   let lastError: string | null = null;
   const dropped: DroppedVoteNotice[] = [];
   const nextAll: PendingVote[] = [];
 
-  for (const item of allVotes) {
-    if (item.uid !== uid) {
-      nextAll.push(item);
-      continue;
+  try {
+    for (const item of allVotes) {
+      if (item.uid !== uid) {
+        nextAll.push(item);
+        continue;
+      }
+
+      try {
+        const response = await submit({
+          roomId: item.roomId,
+          movieId: item.movieId,
+          decision: item.decision,
+          clientVoteId: item.clientVoteId,
+        });
+        syncedCount += 1;
+        if (response.matchCreated && response.match) {
+          latestMatch = response.match;
+        }
+      } catch (error) {
+        const message = getRoomErrorMessage(error);
+        if (isTerminalVoteError(error)) {
+          dropped.push({ item, reason: message });
+          lastError = message;
+        } else {
+          // Transient or unknown error -> retain vote with incremented attempt count for backoff retry.
+          nextAll.push({
+            ...item,
+            attempts: item.attempts + 1,
+            lastError: message,
+          });
+          lastError = message;
+        }
+      }
     }
 
-    try {
-      const response = await submit({
-        roomId: item.roomId,
-        movieId: item.movieId,
-        decision: item.decision,
-        clientVoteId: item.clientVoteId,
-      });
-      syncedCount += 1;
-      if (response.matchCreated && response.match) {
-        latestMatch = response.match;
-      }
-    } catch (error) {
-      const message = getRoomErrorMessage(error);
-      if (isTerminalVoteError(error)) {
-        dropped.push({ item, reason: message });
-        lastError = message;
-      } else if (isRetryableRoomError(error)) {
-        nextAll.push({
-          ...item,
-          attempts: item.attempts + 1,
-          lastError: message,
-        });
-        lastError = message;
-      } else {
-        nextAll.push({
-          ...item,
-          attempts: item.attempts + 1,
-          lastError: message,
-        });
-        lastError = message;
-      }
-    }
+    await savePendingVotes(nextAll);
+  } finally {
+    activeFlushesByUid.delete(uid);
   }
-
-  await savePendingVotes(nextAll);
 
   return {
     syncedCount,

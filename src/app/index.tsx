@@ -86,13 +86,18 @@ export default function DiscoverScreen() {
   const debouncedQuery = useDebounce(searchInput, 350);
   const activeFilterCount = countActiveFilters(filters);
 
-  const genresQuery = useGenresQuery();
-  const heroQuery = useMovieListQuery('trending');
-  const feedQuery = useMovieFeedQuery(debouncedQuery, filters);
-  const categoryGridQuery = useInfiniteMovieListQuery(selectedCategory);
-
   const isSearchOrFilterMode = debouncedQuery.trim().length >= 2 || activeFilterCount > 0;
   const isGridMode = isSearchOrFilterMode || selectedCategory !== null;
+
+  const genresQuery = useGenresQuery();
+  const heroQuery = useMovieListQuery('trending');
+  // Prevent a duplicate trending request when Discover is showing horizontal rails.
+  const feedQuery = useMovieFeedQuery(
+    debouncedQuery,
+    filters,
+    isSearchOrFilterMode && selectedCategory === null,
+  );
+  const categoryGridQuery = useInfiniteMovieListQuery(selectedCategory);
   const activeGridQuery = selectedCategory !== null ? categoryGridQuery : feedQuery;
 
   const movies = useMemo(
