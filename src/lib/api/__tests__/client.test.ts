@@ -170,4 +170,56 @@ describe('callBackendApi shared transport client', () => {
       ),
     ).rejects.toMatchObject({ code: 'unavailable' });
   });
+
+  it('invokes fetchImpl without binding this to options (prevents browser Illegal invocation)', async () => {
+    const getIdToken = jest.fn(async () => 'token-strict');
+    let observedThis: unknown = Symbol('unset');
+
+    const strictBrowserFetch = async function (
+      this: unknown,
+      _input: URL | RequestInfo,
+      _init?: RequestInit,
+    ): Promise<Response> {
+      observedThis = this;
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+      }
+      return jsonResponse(200, { data: { genres: [{ id: 28, name: 'Action' }] } });
+    };
+
+    const result = await callBackendApi<
+      Record<string, never>,
+      { genres: { id: number; name: string }[] }
+    >(
+      'tmdbGetGenres',
+      {},
+      {
+        getEnv: () => makeEnv(),
+        getAuth: () => ({ currentUser: { getIdToken } }) as never,
+        fetchImpl: strictBrowserFetch as unknown as typeof fetch,
+      },
+    );
+
+    expect(observedThis === undefined || observedThis === globalThis).toBe(true);
+    expect(result).toEqual({ genres: [{ id: 28, name: 'Action' }] });
+  });
+
+  it('maps AbortError timeouts to deadline-exceeded', async () => {
+    const getIdToken = jest.fn(async () => 'token-timeout');
+    const abortError = new Error('The operation was aborted.');
+    abortError.name = 'AbortError';
+    const abortedFetch = jest.fn<() => Promise<Response>>().mockRejectedValueOnce(abortError);
+
+    await expect(
+      callBackendApi(
+        'tmdbGetGenres',
+        {},
+        {
+          getEnv: () => makeEnv(),
+          getAuth: () => ({ currentUser: { getIdToken } }) as never,
+          fetchImpl: abortedFetch as unknown as typeof fetch,
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'deadline-exceeded', status: 0 });
+  });
 });

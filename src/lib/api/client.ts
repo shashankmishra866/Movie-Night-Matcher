@@ -69,7 +69,13 @@ function mapStatusToErrorCode(status: number): string {
   return 'internal';
 }
 
-async function executeHttpPost(options: {
+async function executeHttpPost({
+  url,
+  token,
+  payload,
+  fetchImpl,
+  timeoutMs,
+}: {
   url: string;
   token: string;
   payload: unknown;
@@ -77,16 +83,18 @@ async function executeHttpPost(options: {
   timeoutMs: number;
 }): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await options.fetchImpl(options.url, {
+    // Call `fetchImpl` as a standalone function so browser `window.fetch`
+    // does not throw `TypeError: Illegal invocation` due to `this === options`.
+    return await fetchImpl(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        Authorization: `Bearer ${options.token}`,
+        Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(options.payload ?? {}),
+      body: JSON.stringify(payload ?? {}),
       signal: controller.signal,
     });
   } catch (error) {
