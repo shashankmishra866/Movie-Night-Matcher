@@ -1,6 +1,4 @@
-import { httpsCallable } from 'firebase/functions';
-
-import { getFirebaseFunctions } from '@/lib/firebase';
+import { callBackendApi } from '@/lib/api';
 
 import {
   markWatchedInputSchema,
@@ -40,27 +38,18 @@ function parseOrThrow<T>(
 
 export async function savePreferences(input: SavePreferencesInput): Promise<SavePreferencesResult> {
   const payload = parseOrThrow(savePreferencesInputSchema, input, 'preferences request');
-  const callable = httpsCallable<typeof payload, unknown>(
-    getFirebaseFunctions(),
-    'savePreferences',
-  );
-  const response = await callable(payload);
-  return parseOrThrow(savePreferencesResultSchema, response.data, 'preferences response');
+  const data = await callBackendApi<typeof payload, unknown>('savePreferences', payload);
+  return parseOrThrow(savePreferencesResultSchema, data, 'preferences response');
 }
 
 export async function toggleWatchlist(input: ToggleWatchlistInput): Promise<ToggleWatchlistResult> {
   const payload = parseOrThrow(toggleWatchlistInputSchema, input, 'watchlist request');
-  const callable = httpsCallable<typeof payload, unknown>(
-    getFirebaseFunctions(),
-    'toggleWatchlist',
-  );
-  const response = await callable(payload);
-  return parseOrThrow(toggleWatchlistResultSchema, response.data, 'watchlist response');
+  const data = await callBackendApi<typeof payload, unknown>('toggleWatchlist', payload);
+  return parseOrThrow(toggleWatchlistResultSchema, data, 'watchlist response');
 }
 
 export async function markWatched(input: MarkWatchedInput): Promise<MarkWatchedResult> {
   const payload = parseOrThrow(markWatchedInputSchema, input, 'watched request');
-  const callable = httpsCallable<typeof payload, unknown>(getFirebaseFunctions(), 'markWatched');
-  const response = await callable(payload);
-  return parseOrThrow(markWatchedResultSchema, response.data, 'watched response');
+  const data = await callBackendApi<typeof payload, unknown>('markWatched', payload);
+  return parseOrThrow(markWatchedResultSchema, data, 'watched response');
 }

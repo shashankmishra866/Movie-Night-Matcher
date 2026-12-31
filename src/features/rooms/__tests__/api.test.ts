@@ -1,100 +1,94 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { httpsCallable } from 'firebase/functions';
 
+import { callBackendApi } from '@/lib/api';
 import { createRoom, joinRoomByCode, leaveRoom, submitVoteCallable } from '@/features/rooms/api';
-import { getFirebaseFunctions } from '@/lib/firebase';
 
-jest.mock('@/lib/firebase', () => ({
-  getFirebaseFunctions: jest.fn(),
+jest.mock('@/lib/api', () => ({
+  callBackendApi: jest.fn(),
 }));
 
-jest.mock('firebase/functions', () => ({
-  httpsCallable: jest.fn(),
-}));
-
-const mockedGetFunctions = jest.mocked(getFirebaseFunctions);
-const mockedHttpsCallable = jest.mocked(httpsCallable);
+const mockedCallBackendApi = jest.mocked(callBackendApi);
 
 describe('rooms client api', () => {
-  it('calls createRoom callable with approved room settings', async () => {
-    const invoke = jest.fn(async (_data: unknown) => ({
-      data: {
-        roomId: 'room-1',
-        code: 'K7M4PX',
-        status: 'lobby' as const,
-        movieCount: 12,
-        source: 'fixture' as const,
-      },
-    }));
-    mockedGetFunctions.mockReturnValue({} as never);
-    mockedHttpsCallable.mockReturnValue(invoke as never);
+  it('calls createRoom endpoint with approved room settings', async () => {
+    mockedCallBackendApi.mockResolvedValueOnce({
+      roomId: 'room-1',
+      code: 'K7M4PX',
+      status: 'lobby' as const,
+      movieCount: 12,
+      source: 'fixture' as const,
+    });
 
-    const res = await createRoom({
+    const input = {
       name: 'Friday Night',
-      matchRule: { mode: 'threshold', thresholdRatio: 0.67 },
+      matchRule: { mode: 'threshold' as const, thresholdRatio: 0.67 as const },
       deckFilters: {
-        category: 'trending',
+        category: 'trending' as const,
         genreIds: [],
         minRating: null,
         year: null,
         excludeWatched: false,
       },
-      ttlHours: 24,
+      ttlHours: 24 as const,
       maxParticipants: 12,
-    });
+    };
 
-    expect(mockedHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'createRoom');
+    const res = await createRoom(input);
+    expect(mockedCallBackendApi).toHaveBeenCalledWith('createRoom', input);
     expect(res.code).toBe('K7M4PX');
     expect(res.movieCount).toBe(12);
   });
 
-  it('calls joinRoomByCode and leaveRoom callables', async () => {
-    const joinInvoke = jest.fn(async (_data: unknown) => ({
-      data: { roomId: 'room-1', code: 'K7M4PX', status: 'lobby' as const, alreadyJoined: false },
-    }));
-    mockedGetFunctions.mockReturnValue({} as never);
-    mockedHttpsCallable.mockReturnValue(joinInvoke as never);
+  it('calls joinRoomByCode and leaveRoom endpoints', async () => {
+    mockedCallBackendApi.mockResolvedValueOnce({
+      roomId: 'room-1',
+      code: 'K7M4PX',
+      status: 'lobby' as const,
+      alreadyJoined: false,
+    });
 
     const joined = await joinRoomByCode('K7M4PX', 'Alex');
-    expect(joinInvoke).toHaveBeenCalledWith({ code: 'K7M4PX', displayName: 'Alex' });
+    expect(mockedCallBackendApi).toHaveBeenCalledWith('joinRoomByCode', {
+      code: 'K7M4PX',
+      displayName: 'Alex',
+    });
     expect(joined.roomId).toBe('room-1');
 
-    const leaveInvoke = jest.fn(async (_data: unknown) => ({
-      data: { roomId: 'room-1', status: 'voting' as const, left: true, nextHostUid: 'u2' },
-    }));
-    mockedHttpsCallable.mockReturnValue(leaveInvoke as never);
+    mockedCallBackendApi.mockResolvedValueOnce({
+      roomId: 'room-1',
+      status: 'voting' as const,
+      left: true,
+      nextHostUid: 'u2',
+    });
     const left = await leaveRoom('room-1');
+    expect(mockedCallBackendApi).toHaveBeenCalledWith('leaveRoom', { roomId: 'room-1' });
     expect(left.left).toBe(true);
     expect(left.nextHostUid).toBe('u2');
   });
 
   it('normalizes castVote response and match payload', async () => {
-    const invoke = jest.fn(async (_data: unknown) => ({
-      data: {
+    mockedCallBackendApi.mockResolvedValueOnce({
+      movieId: 900001,
+      decision: 'like',
+      duplicate: false,
+      matchCreated: true,
+      roomStatus: 'voting',
+      match: {
         movieId: 900001,
-        decision: 'like',
-        duplicate: false,
-        matchCreated: true,
-        roomStatus: 'voting',
-        match: {
-          movieId: 900001,
-          title: 'Orbital Horizon',
-          posterUrl: null,
-          backdropUrl: null,
-          releaseYear: 2025,
-          voteAverage: 8.6,
-          matchType: 'unanimous',
-          likeCount: 2,
-          passCount: 0,
-          requiredVotes: 2,
-          activeParticipantsAtMatch: 2,
-          weightedScore: 117.2,
-          matchedAt: { seconds: 1000, nanoseconds: 0 },
-        },
+        title: 'Orbital Horizon',
+        posterUrl: null,
+        backdropUrl: null,
+        releaseYear: 2025,
+        voteAverage: 8.6,
+        matchType: 'unanimous',
+        likeCount: 2,
+        passCount: 0,
+        requiredVotes: 2,
+        activeParticipantsAtMatch: 2,
+        weightedScore: 117.2,
+        matchedAt: { seconds: 1000, nanoseconds: 0 },
       },
-    }));
-    mockedGetFunctions.mockReturnValue({} as never);
-    mockedHttpsCallable.mockReturnValue(invoke as never);
+    });
 
     const result = await submitVoteCallable({
       roomId: 'room-1',

@@ -185,13 +185,13 @@ describe('Firestore transaction read-before-write regressions', () => {
   });
 
   it('leaveRoom source invokes match recomputation before participant/host/room writes when members remain', () => {
-    const src = readFileSync(resolve(__dirname, '../../../src/rooms/index.ts'), 'utf8');
-    const leaveStart = src.indexOf('export const leaveRoom =');
-    const leaveEnd = src.indexOf('export const closeRoom =');
+    const src = readFileSync(resolve(__dirname, '../../../src/rooms/handlers.ts'), 'utf8');
+    const leaveStart = src.indexOf('export async function handleLeaveRoom(');
+    const leaveEnd = src.indexOf('export async function handleCloseRoom(');
     assert.ok(leaveStart > -1 && leaveEnd > leaveStart);
 
     const leaveBody = src.slice(leaveStart, leaveEnd);
-    const nonEmptyBranch = leaveBody.slice(leaveBody.indexOf('return { roomId: input.roomId, status: \'closed\''));
+    const nonEmptyBranch = leaveBody.slice(leaveBody.indexOf("return { roomId: input.roomId, status: 'closed'"));
     const recomputeIdx = nonEmptyBranch.indexOf('recomputeAllRoomMatchesInTransaction');
     const firstWriteIdx = nonEmptyBranch.indexOf('tx.update(');
 

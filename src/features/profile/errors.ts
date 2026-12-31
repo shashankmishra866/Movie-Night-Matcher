@@ -15,7 +15,7 @@ const PROFILE_ERROR_MESSAGES: Record<string, string> = {
   'invalid-argument': 'Some profile details are invalid. Please check your selection.',
   'failed-precondition': 'Unable to complete this profile update right now.',
   'resource-exhausted': 'Too many requests. Please wait a moment and try again.',
-  unavailable: 'Unable to reach the Profile service. Check your connection or local emulator.',
+  unavailable: 'Unable to reach the Profile service. Check your connection and try again.',
   'deadline-exceeded': 'The request timed out. Please retry.',
   aborted: 'A concurrent update occurred. Please try again.',
   internal: 'Something went wrong while saving your profile. Please retry.',

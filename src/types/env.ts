@@ -7,6 +7,23 @@ const portSchema = z
   .transform((value) => Number.parseInt(value, 10))
   .refine((port) => port >= 1 && port <= 65535, 'Port must be between 1 and 65535');
 
+const apiBaseUrlSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value.replace(/\/+$/, '') : undefined))
+  .refine((value) => {
+    if (!value) {
+      return true;
+    }
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }, 'EXPO_PUBLIC_API_BASE_URL must be a valid http:// or https:// URL');
+
 const publicEnvSchema = z.object({
   EXPO_PUBLIC_FIREBASE_API_KEY: z.string().trim().min(1, 'Missing EXPO_PUBLIC_FIREBASE_API_KEY'),
   EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: z
@@ -32,6 +49,7 @@ const publicEnvSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   EXPO_PUBLIC_FIREBASE_EMULATOR_HOST: z.string().trim().min(1).optional().default('localhost'),
+  EXPO_PUBLIC_API_BASE_URL: apiBaseUrlSchema,
   EXPO_PUBLIC_FIREBASE_AUTH_PORT: portSchema.optional().default(9099),
   EXPO_PUBLIC_FIREBASE_FIRESTORE_PORT: portSchema.optional().default(8080),
   EXPO_PUBLIC_FIREBASE_FUNCTIONS_PORT: portSchema.optional().default(5001),
@@ -59,6 +77,7 @@ export function getPublicFirebaseEnv(): PublicFirebaseEnv {
     EXPO_PUBLIC_FIREBASE_APP_ID: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
     EXPO_PUBLIC_USE_FIREBASE_EMULATORS: process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS,
     EXPO_PUBLIC_FIREBASE_EMULATOR_HOST: process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST,
+    EXPO_PUBLIC_API_BASE_URL: process.env.EXPO_PUBLIC_API_BASE_URL,
     EXPO_PUBLIC_FIREBASE_AUTH_PORT: process.env.EXPO_PUBLIC_FIREBASE_AUTH_PORT,
     EXPO_PUBLIC_FIREBASE_FIRESTORE_PORT: process.env.EXPO_PUBLIC_FIREBASE_FIRESTORE_PORT,
     EXPO_PUBLIC_FIREBASE_FUNCTIONS_PORT: process.env.EXPO_PUBLIC_FIREBASE_FUNCTIONS_PORT,

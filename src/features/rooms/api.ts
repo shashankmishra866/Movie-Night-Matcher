@@ -1,6 +1,4 @@
-import { httpsCallable } from 'firebase/functions';
-
-import { getFirebaseFunctions } from '@/lib/firebase';
+import { callBackendApi } from '@/lib/api';
 
 import type {
   CastVoteResponse,
@@ -71,12 +69,7 @@ function normalizeMatchPayload(raw: unknown): RoomMatch | null {
 }
 
 export async function createRoom(input: CreateRoomInput): Promise<CreateRoomResponse> {
-  const callable = httpsCallable<CreateRoomInput, CreateRoomResponse>(
-    getFirebaseFunctions(),
-    'createRoom',
-  );
-  const res = await callable(input);
-  return res.data;
+  return callBackendApi<CreateRoomInput, CreateRoomResponse>('createRoom', input);
 }
 
 export async function joinRoomByCode(
@@ -87,64 +80,47 @@ export async function joinRoomByCode(
   if (displayName && displayName.trim().length > 0) {
     payload.displayName = displayName.trim();
   }
-  const callable = httpsCallable<typeof payload, JoinRoomResponse>(
-    getFirebaseFunctions(),
-    'joinRoomByCode',
-  );
-  const res = await callable(payload);
-  return res.data;
+  return callBackendApi<typeof payload, JoinRoomResponse>('joinRoomByCode', payload);
 }
 
 export async function startRoomVoting(
   roomId: string,
 ): Promise<{ roomId: string; status: 'voting' }> {
-  const callable = httpsCallable<{ roomId: string }, { roomId: string; status: 'voting' }>(
-    getFirebaseFunctions(),
+  return callBackendApi<{ roomId: string }, { roomId: string; status: 'voting' }>(
     'startRoomVoting',
+    { roomId },
   );
-  const res = await callable({ roomId });
-  return res.data;
 }
 
 export async function updateRoomSettings(
   roomId: string,
   matchRule: RoomMatchRule,
 ): Promise<{ roomId: string; matchRule: RoomMatchRule; matchCount: number }> {
-  const callable = httpsCallable<
+  return callBackendApi<
     { roomId: string; matchRule: RoomMatchRule },
     { roomId: string; matchRule: RoomMatchRule; matchCount: number }
-  >(getFirebaseFunctions(), 'updateRoomSettings');
-  const res = await callable({ roomId, matchRule });
-  return res.data;
+  >('updateRoomSettings', { roomId, matchRule });
 }
 
 export async function loadMoreRoomMovies(roomId: string): Promise<LoadMoreMoviesResponse> {
-  const callable = httpsCallable<{ roomId: string }, LoadMoreMoviesResponse>(
-    getFirebaseFunctions(),
-    'loadMoreRoomMovies',
-  );
-  const res = await callable({ roomId });
-  return res.data;
+  return callBackendApi<{ roomId: string }, LoadMoreMoviesResponse>('loadMoreRoomMovies', {
+    roomId,
+  });
 }
 
 export async function leaveRoom(
   roomId: string,
 ): Promise<{ roomId: string; status: RoomStatus; left: boolean; nextHostUid?: string }> {
-  const callable = httpsCallable<
+  return callBackendApi<
     { roomId: string },
     { roomId: string; status: RoomStatus; left: boolean; nextHostUid?: string }
-  >(getFirebaseFunctions(), 'leaveRoom');
-  const res = await callable({ roomId });
-  return res.data;
+  >('leaveRoom', { roomId });
 }
 
 export async function closeRoom(roomId: string): Promise<{ roomId: string; status: RoomStatus }> {
-  const callable = httpsCallable<{ roomId: string }, { roomId: string; status: RoomStatus }>(
-    getFirebaseFunctions(),
-    'closeRoom',
-  );
-  const res = await callable({ roomId });
-  return res.data;
+  return callBackendApi<{ roomId: string }, { roomId: string; status: RoomStatus }>('closeRoom', {
+    roomId,
+  });
 }
 
 export async function submitVoteCallable(params: {
@@ -153,12 +129,7 @@ export async function submitVoteCallable(params: {
   decision: VoteDecision;
   clientVoteId: string;
 }): Promise<CastVoteResponse> {
-  const callable = httpsCallable<typeof params, Record<string, unknown>>(
-    getFirebaseFunctions(),
-    'castVote',
-  );
-  const res = await callable(params);
-  const data = res.data;
+  const data = await callBackendApi<typeof params, Record<string, unknown>>('castVote', params);
 
   return {
     movieId: typeof data.movieId === 'number' ? data.movieId : params.movieId,

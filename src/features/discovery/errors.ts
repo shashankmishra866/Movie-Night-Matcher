@@ -14,9 +14,8 @@ const DISCOVERY_ERROR_MESSAGES: Record<string, string> = {
   'not-found': 'This movie could not be found.',
   'resource-exhausted': 'Too many requests right now. Please wait a moment and try again.',
   'failed-precondition':
-    'Movie catalog backend is not configured yet. Start the Functions emulator or configure TMDB_API_TOKEN.',
-  unavailable:
-    'Unable to reach the movie catalog. Confirm the Functions emulator is running and try again.',
+    'Movie catalog backend is not configured yet. Check your backend API URL and TMDB_API_TOKEN configuration.',
+  unavailable: 'Unable to reach the movie catalog. Check your connection and try again.',
   'deadline-exceeded': 'The request took too long. Please retry.',
   internal: 'Something went wrong while loading movies. Please retry.',
 };

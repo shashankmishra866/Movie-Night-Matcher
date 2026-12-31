@@ -2,6 +2,8 @@ import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 
 import { getAdminDb } from '../lib/admin.js';
+import { enforceRateLimit } from '../lib/rateLimit.js';
+import type { VerifiedRequestAuth } from '../lib/types.js';
 import {
   markWatchedInputSchema,
   savePreferencesInputSchema,
@@ -213,46 +215,89 @@ function getUserDocRef(db: Firestore, uid: string) {
   return db.collection('users').doc(uid);
 }
 
+function toAuth(request: CallableRequest<unknown>): VerifiedRequestAuth | null {
+  if (!request.auth?.uid) {
+    return null;
+  }
+  return {
+    uid: request.auth.uid,
+    isAnonymous: request.auth.token.firebase?.sign_in_provider === 'anonymous',
+    name: typeof request.auth.token.name === 'string' ? request.auth.token.name : null,
+  };
+}
+
+export async function executeSavePreferences(
+  auth: VerifiedRequestAuth | null | undefined,
+  data: unknown,
+): Promise<UserPreferencesResult> {
+  if (!auth?.uid) {
+    throw new HttpsError('unauthenticated', 'Please sign in to manage your profile.');
+  }
+  const db = getAdminDb();
+  await enforceRateLimit({ scope: 'profile_write', uid: auth.uid, getDb: () => db });
+  return handleSavePreferences(
+    { auth, data },
+    (uid) => getUserDocRef(db, uid) as unknown as ProfileDocRef<UserPreferencesDoc>,
+  );
+}
+
+export async function executeToggleWatchlist(
+  auth: VerifiedRequestAuth | null | undefined,
+  data: unknown,
+): Promise<ToggleWatchlistResult> {
+  if (!auth?.uid) {
+    throw new HttpsError('unauthenticated', 'Please sign in to manage your profile.');
+  }
+  const db = getAdminDb();
+  await enforceRateLimit({ scope: 'profile_write', uid: auth.uid, getDb: () => db });
+  return handleToggleWatchlist(
+    { auth, data },
+    (uid, movieId) =>
+      getUserDocRef(db, uid)
+        .collection('watchlist')
+        .doc(String(movieId)) as unknown as ProfileDocRef<WatchlistDoc>,
+    (fn) => db.runTransaction((tx) => fn(tx as unknown as ProfileTransaction<WatchlistDoc>)),
+  );
+}
+
+export async function executeMarkWatched(
+  auth: VerifiedRequestAuth | null | undefined,
+  data: unknown,
+): Promise<MarkWatchedResult> {
+  if (!auth?.uid) {
+    throw new HttpsError('unauthenticated', 'Please sign in to manage your profile.');
+  }
+  const db = getAdminDb();
+  await enforceRateLimit({ scope: 'profile_write', uid: auth.uid, getDb: () => db });
+  return handleMarkWatched(
+    { auth, data },
+    (uid, movieId) =>
+      getUserDocRef(db, uid)
+        .collection('watched')
+        .doc(String(movieId)) as unknown as ProfileDocRef<WatchedDoc>,
+  );
+}
+
 export const savePreferences = onCall(
   PROFILE_CALLABLE_OPTIONS,
-  async (request): Promise<UserPreferencesResult> => {
+  (request): Promise<UserPreferencesResult> => {
     requireAuthUid(request);
-    const db = getAdminDb();
-    return handleSavePreferences(
-      request,
-      (uid) => getUserDocRef(db, uid) as unknown as ProfileDocRef<UserPreferencesDoc>,
-    );
+    return executeSavePreferences(toAuth(request), request.data);
   },
 );
 
 export const toggleWatchlist = onCall(
   PROFILE_CALLABLE_OPTIONS,
-  async (request): Promise<ToggleWatchlistResult> => {
+  (request): Promise<ToggleWatchlistResult> => {
     requireAuthUid(request);
-    const db = getAdminDb();
-    return handleToggleWatchlist(
-      request,
-      (uid, movieId) =>
-        getUserDocRef(db, uid)
-          .collection('watchlist')
-          .doc(String(movieId)) as unknown as ProfileDocRef<WatchlistDoc>,
-      (fn) =>
-        db.runTransaction((tx) => fn(tx as unknown as ProfileTransaction<WatchlistDoc>)),
-    );
+    return executeToggleWatchlist(toAuth(request), request.data);
   },
 );
 
 export const markWatched = onCall(
   PROFILE_CALLABLE_OPTIONS,
-  async (request): Promise<MarkWatchedResult> => {
+  (request): Promise<MarkWatchedResult> => {
     requireAuthUid(request);
-    const db = getAdminDb();
-    return handleMarkWatched(
-      request,
-      (uid, movieId) =>
-        getUserDocRef(db, uid)
-          .collection('watched')
-          .doc(String(movieId)) as unknown as ProfileDocRef<WatchedDoc>,
-    );
+    return executeMarkWatched(toAuth(request), request.data);
   },
 );

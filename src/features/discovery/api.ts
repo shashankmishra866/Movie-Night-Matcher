@@ -1,6 +1,4 @@
-import { httpsCallable } from 'firebase/functions';
-
-import { getFirebaseFunctions } from '@/lib/firebase';
+import { callBackendApi } from '@/lib/api';
 
 import { genresResponseSchema, movieDetailsResponseSchema, paginatedMoviesSchema } from './schemas';
 import {
@@ -26,36 +24,30 @@ function parseOrThrow<T>(
 }
 
 export async function fetchGenres(): Promise<GenresResponse> {
-  const callable = httpsCallable<Record<string, never>, unknown>(
-    getFirebaseFunctions(),
-    'tmdbGetGenres',
-  );
-  const response = await callable({});
-  return parseOrThrow(genresResponseSchema, response.data, 'genres');
+  const data = await callBackendApi<Record<string, never>, unknown>('tmdbGetGenres', {});
+  return parseOrThrow(genresResponseSchema, data, 'genres');
 }
 
 export async function fetchMovieList(
   category: MovieListCategory,
   page: number = 1,
 ): Promise<PaginatedMovies> {
-  const callable = httpsCallable<{ category: MovieListCategory; page: number }, unknown>(
-    getFirebaseFunctions(),
+  const data = await callBackendApi<{ category: MovieListCategory; page: number }, unknown>(
     'tmdbGetMovieList',
+    { category, page },
   );
-  const response = await callable({ category, page });
-  return parseOrThrow(paginatedMoviesSchema, response.data, `${category} movies`);
+  return parseOrThrow(paginatedMoviesSchema, data, `${category} movies`);
 }
 
 export async function fetchTrendingMovies(
   page: number = 1,
   timeWindow: 'day' | 'week' = 'week',
 ): Promise<PaginatedMovies> {
-  const callable = httpsCallable<{ page: number; timeWindow: 'day' | 'week' }, unknown>(
-    getFirebaseFunctions(),
+  const data = await callBackendApi<{ page: number; timeWindow: 'day' | 'week' }, unknown>(
     'tmdbGetTrendingMovies',
+    { page, timeWindow },
   );
-  const response = await callable({ page, timeWindow });
-  return parseOrThrow(paginatedMoviesSchema, response.data, 'trending movies');
+  return parseOrThrow(paginatedMoviesSchema, data, 'trending movies');
 }
 
 export async function fetchDiscoverMovies(
@@ -83,12 +75,8 @@ export async function fetchDiscoverMovies(
     payload.minRating = filters.minRating;
   }
 
-  const callable = httpsCallable<typeof payload, unknown>(
-    getFirebaseFunctions(),
-    'tmdbDiscoverMovies',
-  );
-  const response = await callable(payload);
-  return parseOrThrow(paginatedMoviesSchema, response.data, 'discover movies');
+  const data = await callBackendApi<typeof payload, unknown>('tmdbDiscoverMovies', payload);
+  return parseOrThrow(paginatedMoviesSchema, data, 'discover movies');
 }
 
 export async function fetchSearchMovies(
@@ -104,12 +92,8 @@ export async function fetchSearchMovies(
     payload.year = year;
   }
 
-  const callable = httpsCallable<typeof payload, unknown>(
-    getFirebaseFunctions(),
-    'tmdbSearchMovies',
-  );
-  const response = await callable(payload);
-  return parseOrThrow(paginatedMoviesSchema, response.data, 'search movies');
+  const data = await callBackendApi<typeof payload, unknown>('tmdbSearchMovies', payload);
+  return parseOrThrow(paginatedMoviesSchema, data, 'search movies');
 }
 
 export async function fetchMovieDetails(
@@ -117,10 +101,9 @@ export async function fetchMovieDetails(
   region: string = DEFAULT_DISCOVERY_REGION,
 ): Promise<MovieDetailsResponse> {
   const normalizedRegion = normalizeDiscoveryRegion(region);
-  const callable = httpsCallable<{ movieId: number; region: string }, unknown>(
-    getFirebaseFunctions(),
+  const data = await callBackendApi<{ movieId: number; region: string }, unknown>(
     'tmdbGetMovieDetails',
+    { movieId, region: normalizedRegion },
   );
-  const response = await callable({ movieId, region: normalizedRegion });
-  return parseOrThrow(movieDetailsResponseSchema, response.data, 'movie details');
+  return parseOrThrow(movieDetailsResponseSchema, data, 'movie details');
 }

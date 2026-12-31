@@ -15,7 +15,7 @@ const ROOM_ERROR_MESSAGES: Record<string, string> = {
   'invalid-argument': 'Some room or vote details are invalid. Please check your input.',
   'failed-precondition': 'This room is closed, expired, or not ready for voting.',
   'resource-exhausted': 'This room is full (maximum 12 participants) or rate-limited.',
-  unavailable: 'Unable to reach the Rooms service. Check your connection or local emulator.',
+  unavailable: 'Unable to reach the Rooms service. Check your connection and try again.',
   'deadline-exceeded': 'The request timed out. Please retry.',
   aborted: 'A concurrent update occurred. Please try again.',
   internal: 'Something went wrong while updating the room. Please retry.',
